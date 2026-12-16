@@ -1,0 +1,13 @@
+{
+  "description": "Re-inject the crew routing reminder after startup, /clear and compaction so it is never forgotten.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"" }
+        ]
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-// Agent dashboard: stat tiles, agent timeline (Gantt), tokens per model, context bars, plan kanban, agent detail list.
+// Agent dashboard: stat tiles, waste warnings, agent timeline (Gantt), tokens per model, context bars, plan kanban, agent detail list.
 const MODELS = { opus: 'var(--opus)', sonnet: 'var(--sonnet)', haiku: 'var(--haiku)' };
 const STATUS = { running: ['▶', 'đang chạy'], finished: ['✓', 'xong'], stopped: ['■', 'đã dừng'] };
 const COLS = [['pending', 'Chờ'], ['in-progress', 'Đang làm'], ['completed', 'Xong'], ['blocked', 'Kẹt']];
@@ -21,6 +21,7 @@ function tiles(all) {
     ['<span class="badge finished">✓</span> Xong', n('finished')],
     ['<span class="badge stopped">■</span> Đã dừng', n('stopped')],
     ['Token đọc lại (chi phí chính)', fmt(read)], ['Token viết ra', fmt(out)], ['Tổng số bước', fmt(steps)],
+    ['⚠ Agent lãng phí', all.filter((a) => a.warnings?.length).length],
   ].map(([k, v]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 }
 
@@ -60,6 +61,20 @@ function byModel(all) {
   }).join('') : '<p class="sub">Không có agent nào đang chạy.</p>';
 }
 
+const KIND_LABEL = { ctx: 'quá 100K không bàn giao', steps: 'quá 60 bước', output: 'kết quả lệnh dài', image: 'ảnh cỡ lớn' };
+const wtext = (a) => a.warnings.map((w) => esc(w.t)).join(' · ');
+
+/** Waste card: most common habits first, then the 8 costliest flagged agents (by tokens re-read). */
+function waste(list) {
+  const bad = list.filter((a) => a.warnings?.length).sort((x, y) => (y.readTokens || 0) - (x.readTokens || 0));
+  $('wasteCard').hidden = !bad.length;
+  const count = {};
+  bad.forEach((a) => a.warnings.forEach((w) => { count[w.k] = (count[w.k] || 0) + 1; }));
+  const habits = Object.entries(count).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${KIND_LABEL[k] || k}: <b>${n}</b>`).join(' · ');
+  $('wasteSum').innerHTML = `${bad.length}/${list.length} agent có cảnh báo. Hay gặp nhất: ${habits}`;
+  $('waste').innerHTML = bad.slice(0, 8).map((a) => `<li><b>${esc(a.description)}</b> <span class="sub">${esc((a.model || '').replace('claude-', ''))} · đọc lại ${fmt(a.readTokens || 0)}</span><br>${wtext(a)}</li>`).join('');
+}
+
 function kanban(st) {
   $('planName').textContent = st.plan || '';
   $('kanban').innerHTML = COLS.map(([k, label]) => {
@@ -72,12 +87,12 @@ function agents(list) {
   $('agents').innerHTML = list.map((a) => {
     const f = fam(a.model), pct = Math.min(100, a.context / 2000);
     return `<div class="agent ${open.has(a.id) ? 'open' : ''}" data-id="${a.id}">
-      <div class="head"><span class="desc">${esc(a.description)}</span>${badge(a.status)}
+      <div class="head"><span class="desc">${a.warnings?.length ? `<span class="warn" title="${a.warnings.map((w) => esc(w.t)).join('&#10;')}">⚠</span> ` : ''}${esc(a.description)}</span>${badge(a.status)}
         <span class="model">${sw(f)}${esc((a.model || '').replace('claude-', ''))}</span>
         <span class="sub">${a.toolCalls} bước</span>
         <span title="ngữ cảnh ${fmt(a.context)} / 200K"><div class="ctx"><i style="width:${pct}%;background:${pct >= 60 ? 'var(--warning)' : MODELS[f]}"></i></div></span>
         <span class="sub">đọc ${fmt(a.readTokens || 0)} · viết ${fmt(a.outTokens)}</span></div>
-      <div class="body">${a.lastText ? `<p class="last">${esc(a.lastText)}</p>` : ''}<ol>${a.steps.map((s) => `<li><span>${clock(s.at)}</span>${esc(s.text)}</li>`).join('')}</ol></div></div>`;
+      <div class="body">${a.warnings?.length ? `<p class="warnline">⚠ ${wtext(a)}</p>` : ''}${a.lastText ? `<p class="last">${esc(a.lastText)}</p>` : ''}<ol>${a.steps.map((s) => `<li><span>${clock(s.at)}</span>${esc(s.text)}</li>`).join('')}</ol></div></div>`;
   }).join('') || '<p class="sub">Không có agent nào.</p>';
 }
 
@@ -89,7 +104,7 @@ async function tick() {
   const shown = $('onlyRunning').checked ? inWin.filter((a) => a.status === 'running') : inWin;
   $('plan').textContent = `${inWin.length} agent trong ${hours} giờ qua`;
   $('stamp').textContent = 'cập nhật ' + new Date(now).toLocaleTimeString('vi-VN');
-  tiles(inWin); timeline(shown, now, hours); byModel(inWin); kanban(last); agents(shown);
+  tiles(inWin); waste(inWin); timeline(shown, now, hours); byModel(inWin); kanban(last); agents(shown);
 }
 
 document.addEventListener('click', (e) => {

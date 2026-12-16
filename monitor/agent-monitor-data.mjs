@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { scanToolResults, wasteWarnings } from './agent-monitor-waste.mjs';
 
 const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
 const RUNNING_IF_TOUCHED_MS = 90_000;
@@ -23,21 +24,26 @@ function describeTool(name, input = {}) {
 function summarize(file, meta) {
   const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
   const steps = [];
+  const toolNames = new Map(), acc = { bigResults: 0, worstLen: 0, worstTool: '', bigImages: 0 };
+  let peakContext = 0;
   let outTokens = 0, readTokens = 0, context = 0, model = meta.model || '', startedAt = null, lastAt = null, lastText = '', endedClean = false, handedBack = false;
   for (const line of lines) {
     let row; try { row = JSON.parse(line); } catch { continue; }
     if (row.timestamp) { startedAt ??= row.timestamp; lastAt = row.timestamp; }
     const msg = row.message;
+    if (msg && row.type === 'user' && Array.isArray(msg.content)) scanToolResults(msg.content, toolNames, acc);
     if (!msg || row.type !== 'assistant') continue;
     model = msg.model || model;
     const u = msg.usage || {};
     outTokens += u.output_tokens || 0;
     readTokens += (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.input_tokens || 0);
     context = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+    peakContext = Math.max(peakContext, context);
     const parts = Array.isArray(msg.content) ? msg.content : [];
     const tools = parts.filter((c) => c.type === 'tool_use');
     for (const t of tools) {
       steps.push({ at: row.timestamp, text: describeTool(t.name, t.input) });
+      toolNames.set(t.id, t.name);
       if (t.name === 'SubagentHandback') handedBack = true; // the agent delivered its final report
     }
     const text = parts.filter((c) => c.type === 'text').map((c) => c.text).join(' ').trim();
@@ -52,7 +58,8 @@ function summarize(file, meta) {
     agentType: meta.agentType || '',
     model, startedAt, lastAt,
     status: live ? 'running' : endedClean || handedBack ? 'finished' : 'stopped',
-    toolCalls: steps.length, outTokens, readTokens, context,
+    toolCalls: steps.length, outTokens, readTokens, context, peakContext,
+    warnings: wasteWarnings({ peakContext, toolCalls: steps.length, lastText, acc }),
     lastText: lastText.slice(0, 600),
     steps: steps.slice(-25).reverse(),
   };

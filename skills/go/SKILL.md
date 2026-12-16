@@ -33,29 +33,36 @@ For agents, about 99% of tokens are **context re-reads**: every tool call re-rea
 Pipeline:
 1. Plan once (architect or orchestrator).
 2. Execute cheap (builder/artist, runner for tails).
-3. Verify with tests, scripts and diffs first, inspector for visuals.
+3. Verify: pass the **verify gate** (section 3) before anything is called done.
 4. **Escalate only on failure**: 2 failures on Haiku move to Sonnet, 2 on Sonnet move to the architect.
 5. One architect review of the combined diff before release.
 
-## 3. Context discipline (already in each crew agent's standing rules)
+## 3. Verify gate (before reporting done)
+A unit is done only when this gate passes; the agent's own "done" does not count.
+1. `crew-run` runs the project's checks for the touched area through quiet-run (type-check/build, targeted tests, lint; the full suite once per batch) and reports each command with its exit code.
+2. If the unit changed visuals or a risky diff, `crew-check` gets the diff path, the check results and small previews, and returns `PASS` or `FAIL` plus at most 5 concrete problems.
+3. All exit codes 0 and the verdict `PASS`: mark the unit done. Otherwise send the failure output back to the owning agent (same model), and apply the escalation rule after 2 failures.
+4. The report to the human lists the evidence: commands, exit codes, verdict. Never "should work".
+
+## 4. Context discipline (already in each crew agent's standing rules)
 - Noisy commands go through `${CLAUDE_PLUGIN_ROOT}/scripts/quiet-run.sh`.
 - Images go through `${CLAUDE_PLUGIN_ROOT}/scripts/peek-image.sh`.
 - Grep before reading; batch commands.
 - Hand off at about 100K context; a fresh agent from a handoff is cheaper than continuing a bloated one.
 
-## 4. Brief template (≤ 40 lines)
+## 5. Brief template (≤ 40 lines)
 1. Goal plus the context-pack path.
 2. Files this agent owns, and what other agents are doing.
 3. Decisions already made.
 4. Deliverables and done-criteria (which tests/checks must pass).
 5. Forbidden actions for this project (deploy, prod data, secrets, publishing).
 
-## 5. Orchestrator habits
+## 6. Orchestrator habits
 - Resume a turn-limited agent while its context is small; otherwise spawn fresh from its handoff.
 - Answer small reversible questions yourself and record them. Escalate to the human only for budget, visible design picks, anything live, and destructive actions.
 - Don't read agent transcripts; wait for the final report and spot-check one thing.
-- Report to the human once per finished batch.
+- Report to the human once per finished batch, after its verify gate passed.
 - To stop everything: stop every agent and background shell, then check for leftover processes.
 
-## 6. Watch
-`/crew:watch` starts a local dashboard at http://localhost:4790: per-agent status, model, steps, tokens re-read (the real cost) and written, a context-fill bar, last steps, a timeline, and the plan board (`plans/*/plan.md` phase tables, if present).
+## 7. Watch
+`/crew:watch` starts a local dashboard at http://localhost:4790: per-agent status, model, steps, tokens re-read (the real cost) and written, a context-fill bar, last steps, a timeline, **waste warnings** (agents past 100K context without a handoff, over 60 steps, oversized tool results or full-size images), and the plan board (`plans/*/plan.md` phase tables, if present). Fix the habit behind each warning in the next brief.
