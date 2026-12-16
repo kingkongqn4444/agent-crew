@@ -33,7 +33,7 @@ On top of that, routine work runs on Sonnet or Haiku instead of Opus.
 /plugin marketplace add kingkongqn4444/agent-crew
 /plugin install crew@agent-crew
 ```
-Then restart Claude Code (or run `/agents`) so the new agents load.
+Then restart Claude Code (`/exit`, then `claude`) so the new commands and agents load. Check it with `claude plugin list` (shows `crew@agent-crew ✔ enabled`).
 
 Requirements: Node 18+ for the dashboard. ImageMagick is optional; on macOS, `sips` is used as a fallback.
 
@@ -60,4 +60,4 @@ License: MIT
 | "dùng crew-arch …" | Việc khó: thiết kế, lỗi lạ, soát cuối (Opus) |
 
 Ví dụ: `/crew:go làm trang thanh toán theo docs/payment-plan.md, có test`
-Kiểm tra cài chưa: gõ `/agents`, thấy 5 tên `crew-...` là được.
+Cài xong phải thoát Claude Code rồi mở lại thì lệnh mới có. Kiểm tra: chạy `claude plugin list` thấy `crew@agent-crew ✔ enabled` là được.
