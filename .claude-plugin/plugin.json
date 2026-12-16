@@ -1,0 +1,17 @@
+{
+  "name": "crew",
+  "version": "1.0.0",
+  "description": "Cost-aware multi-agent crew for Claude Code: 5 role agents (architect/builder/artist/runner/inspector) with model + effort baked in, an orchestration skill (split work, small contexts, escalate on failure), output/image token savers, and a local dashboard to watch agents and token spend.",
+  "author": {
+    "name": "kingkongqn4444"
+  },
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "orchestration",
+    "cost",
+    "tokens",
+    "subagents",
+    "dashboard"
+  ]
+}

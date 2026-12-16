@@ -1,0 +1,16 @@
+{
+  "name": "agent-crew",
+  "owner": {
+    "name": "kingkongqn4444"
+  },
+  "metadata": {
+    "description": "Cost-aware multi-agent crew for Claude Code: role agents with model+effort baked in, orchestration skill, token savers, local agent dashboard."
+  },
+  "plugins": [
+    {
+      "name": "crew",
+      "source": "./",
+      "description": "Cost-aware multi-agent crew: role agents, orchestration skill, token savers, agent dashboard."
+    }
+  ]
+}

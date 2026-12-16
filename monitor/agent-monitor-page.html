@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bảng điều phối agent</title>
+<link rel="stylesheet" href="/monitor.css">
+</head>
+<body>
+<header>
+  <div><h1>Bảng điều phối agent</h1><span class="sub" id="plan"></span></div>
+  <div class="ctl">
+    <label>Khung giờ <select id="win"><option value="3">3 giờ</option><option value="6" selected>6 giờ</option><option value="24">24 giờ</option></select></label>
+    <label><input type="checkbox" id="onlyRunning"> chỉ agent đang chạy</label>
+    <span class="sub" id="stamp"></span>
+  </div>
+</header>
+<section class="tiles" id="tiles"></section>
+<section class="grid2">
+  <div class="card"><h2>Dòng thời gian agent <span class="legend" id="legend"></span></h2><div id="timeline"></div></div>
+  <div class="card"><h2>Token viết ra theo model</h2><div id="byModel"></div><h2 class="mt">Ngữ cảnh agent đang chạy</h2><div id="ctxBars"></div></div>
+</section>
+<section class="card"><h2>Kế hoạch <span class="sub" id="planName"></span></h2><div class="kanban" id="kanban"></div></section>
+<section class="card"><h2>Chi tiết từng agent <span class="sub">(bấm để xem 25 bước gần nhất)</span></h2><div id="agents"></div></section>
+<div id="tip" class="tip" hidden></div>
+<script src="/monitor.js"></script>
+</body>
+</html>
