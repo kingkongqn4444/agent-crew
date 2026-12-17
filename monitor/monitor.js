@@ -1,7 +1,8 @@
-// Agent dashboard: stat tiles, waste warnings, agent timeline (Gantt), tokens per model, context bars, plan kanban, agent detail list.
+// Agent dashboard core: shared helpers, the fetch loop, and the lower "nhật ký" sections
+// (waste warnings, agent timeline, tokens per model, context bars, agent detail list).
+// The top shell (nav, tiles, map, queue, detail, feed) lives in monitor-side-panels.js / monitor-org-chart.js.
 const MODELS = { opus: 'var(--opus)', sonnet: 'var(--sonnet)', haiku: 'var(--haiku)' };
 const STATUS = { running: ['▶', 'đang chạy'], finished: ['✓', 'xong'], stopped: ['■', 'đã dừng'] };
-const COLS = [['pending', 'Chờ'], ['in-progress', 'Đang làm'], ['completed', 'Xong'], ['blocked', 'Kẹt']];
 const open = new Set();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -10,20 +11,19 @@ const fam = (m) => /opus/.test(m) ? 'opus' : /haiku/.test(m) ? 'haiku' : /sonnet
 const clock = (t) => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const badge = (s) => `<span class="badge ${s}">${STATUS[s][0]} ${STATUS[s][1]}</span>`;
 const sw = (f) => `<span class="sw" style="background:${MODELS[f]}"></span>`;
-
-function tiles(all) {
-  const n = (s) => all.filter((a) => a.status === s).length;
-  const out = all.reduce((s, a) => s + a.outTokens, 0);
-  const steps = all.reduce((s, a) => s + a.toolCalls, 0);
-  const read = all.reduce((s, a) => s + (a.readTokens || 0), 0);
-  $('tiles').innerHTML = [
-    ['<span class="badge running">▶</span> Đang chạy', n('running')],
-    ['<span class="badge finished">✓</span> Xong', n('finished')],
-    ['<span class="badge stopped">■</span> Đã dừng', n('stopped')],
-    ['Token đọc lại (chi phí chính)', fmt(read)], ['Token viết ra', fmt(out)], ['Tổng số bước', fmt(steps)],
-    ['⚠ Agent lãng phí', all.filter((a) => a.warnings?.length).length],
-  ].map(([k, v]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+const ROLES = { 'crew-arch': 'Kiến trúc sư', 'kd-architect': 'Kiến trúc sư', 'crew-dev': 'Thợ code', 'kd-builder': 'Thợ code',
+  'crew-run': 'Chạy việc', 'kd-runner': 'Chạy việc', 'crew-check': 'Kiểm tra', 'kd-inspector': 'Kiểm tra', 'crew-art': 'Họa sĩ', 'kd-artist': 'Họa sĩ' };
+const role = (t) => ROLES[(t || '').replace(/^crew:/, '')] || ROLES[t] || t || 'Agent';
+const chip = (a) => `<span class="chip">${esc(role(a.agentType))}</span>`;
+const warnOf = (a) => (a.warnings?.length ? ` <span class="warn" title="${esc(a.warnings.map((w) => w.t).join(' · '))}">⚠</span>` : '');
+const STEP_BUDGET = 60; // crew rule: at most 60 tool calls per agent; progress bars show steps used of this budget
+const stepPct = (a) => Math.round((a.toolCalls / STEP_BUDGET) * 100);
+/** "12 phút" / "1g05" between two ISO times (end defaults to now). */
+function span(from, to) {
+  const m = Math.max(0, Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 60000));
+  return m < 60 ? `${m} phút` : `${Math.floor(m / 60)}g${String(m % 60).padStart(2, '0')}`;
 }
+const BOT = '<svg class="bot" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v3"/><circle cx="12" cy="2.6" r="1"/><rect x="4" y="6" width="16" height="12" rx="5"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><path d="M2 11v3M22 11v3"/></svg>';
 
 function timeline(list, now, hours) {
   const t1 = now, t0 = now - hours * 3600e3;
@@ -75,14 +75,6 @@ function waste(list) {
   $('waste').innerHTML = bad.slice(0, 8).map((a) => `<li><b>${esc(a.description)}</b> <span class="sub">${esc((a.model || '').replace('claude-', ''))} · đọc lại ${fmt(a.readTokens || 0)}</span><br>${wtext(a)}</li>`).join('');
 }
 
-function kanban(st) {
-  $('planName').textContent = st.plan || '';
-  $('kanban').innerHTML = COLS.map(([k, label]) => {
-    const items = st.phases.filter((p) => p.status === k);
-    return `<div class="col"><h3><span>${label}</span><span>${items.length}</span></h3>${items.map((p) => `<div class="pc ${k}"><b>${p.n}</b>${esc(p.name)}</div>`).join('')}</div>`;
-  }).join('');
-}
-
 function agents(list) {
   $('agents').innerHTML = list.map((a) => {
     const f = fam(a.model), pct = Math.min(100, a.context / 2000);
@@ -92,22 +84,31 @@ function agents(list) {
         <span class="sub">${a.toolCalls} bước</span>
         <span title="ngữ cảnh ${fmt(a.context)} / 200K"><div class="ctx"><i style="width:${pct}%;background:${pct >= 60 ? 'var(--warning)' : MODELS[f]}"></i></div></span>
         <span class="sub">đọc ${fmt(a.readTokens || 0)} · viết ${fmt(a.outTokens)}</span></div>
-      <div class="body">${a.warnings?.length ? `<p class="warnline">⚠ ${wtext(a)}</p>` : ''}${a.lastText ? `<p class="last">${esc(a.lastText)}</p>` : ''}<ol>${a.steps.map((s) => `<li><span>${clock(s.at)}</span>${esc(s.text)}</li>`).join('')}</ol></div></div>`;
+      <div class="body">${a.warnings?.length ? `<p class="warnline">⚠ ${wtext(a)}</p>` : ''}${a.lastText ? `<p class="last">${esc(a.lastText.slice(0, 600))}</p>` : ''}<ol>${a.steps.map((s) => `<li><span>${clock(s.at)}</span>${esc(s.text)}</li>`).join('')}</ol></div></div>`;
   }).join('') || '<p class="sub">Không có agent nào.</p>';
 }
 
-let last = null;
+let last = null, online = true;
 async function tick() {
-  try { last = await (await fetch('/api/state')).json(); } catch { return; }
+  try { last = await (await fetch('/api/state')).json(); online = true; } catch { online = false; health(0); return; }
+  render();
+}
+
+/** Draw everything from the last fetched state (also called after a click changes the view). */
+function render() {
+  if (!last) return;
   const now = Date.parse(last.now), hours = Number($('win').value);
-  const inWin = last.agents.filter((a) => a.lastAt && Date.parse(a.lastAt) >= now - hours * 3600e3);
-  const shown = $('onlyRunning').checked ? inWin.filter((a) => a.status === 'running') : inWin;
-  $('plan').textContent = `${inWin.length} agent trong ${hours} giờ qua`;
-  $('stamp').textContent = 'cập nhật ' + new Date(now).toLocaleTimeString('vi-VN');
-  tiles(inWin); waste(inWin); timeline(shown, now, hours); byModel(inWin); kanban(last); agents(shown);
+  const t0 = now - hours * 3600e3, inWin = last.agents.filter((a) => a.lastAt && Date.parse(a.lastAt) >= t0);
+  const projects = new Set([...inWin, ...(last.sessions || []).filter((s) => Date.parse(s.lastAt) >= t0)].map((x) => x.project));
+  $('plan').textContent = `Theo dõi ${inWin.length} agent · ${projects.size} project trong ${hours} giờ qua · chỉ đọc, chạy trên máy này`;
+  $('stamp').textContent = new Date(now).toLocaleTimeString('vi-VN');
+  const { scoped, shown } = renderShell(last, inWin, t0);
+  renderOrg(last, shown, scoped); renderSessions(last); refreshDrawer();
+  waste(inWin); timeline(shown, now, hours); byModel(inWin); agents(shown);
 }
 
 document.addEventListener('click', (e) => {
+  const rep = e.target.closest('.agent .desc'); if (rep) { openReport(rep.closest('.agent').dataset.id); return; }
   const card = e.target.closest('.agent .head')?.parentElement; if (!card) return;
   const id = card.dataset.id; open.has(id) ? open.delete(id) : open.add(id); card.classList.toggle('open');
 });
@@ -118,5 +119,5 @@ document.addEventListener('mousemove', (e) => {
   tip.innerHTML = `<b>${esc(a.description)}</b><br>${badge(a.status)} · ${esc(a.model)}<br>${clock(a.startedAt)} → ${a.status === 'running' ? 'bây giờ' : clock(a.lastAt)} · ${a.toolCalls} bước · đọc ${fmt(a.readTokens || 0)} · viết ${fmt(a.outTokens)}<br>Ngữ cảnh ${fmt(a.context)} / 200K${a.steps[0] ? `<br><span class="sub">${esc(a.steps[0].text)}</span>` : ''}`;
   tip.hidden = false; tip.style.left = Math.min(e.clientX + 14, innerWidth - 330) + 'px'; tip.style.top = e.clientY + 14 + 'px';
 });
-$('win').addEventListener('change', tick); $('onlyRunning').addEventListener('change', tick);
-tick(); setInterval(tick, 3000);
+$('win').addEventListener('change', render);
+window.addEventListener('DOMContentLoaded', () => { tick(); setInterval(tick, 3000); });

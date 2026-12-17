@@ -18,7 +18,7 @@ A Claude Code plugin that lets you run many background agents **cheaply** withou
 - **2 token-saving scripts**:
   - `quiet-run.sh` runs a command and prints only its tail and errors;
   - `peek-image.sh` shrinks an image to a small preview before the agent looks at it.
-- **A local dashboard**, started with `/crew:watch`. It shows each agent's status, model, tokens re-read and written, how full its context is, and a timeline. A **waste card** flags agents that went past 100K context without a handoff, ran over 60 steps, pulled 3+ oversized tool results or 2+ full-size images, ranks them by tokens re-read and names the most common habit to fix in the next brief.
+- **A local dashboard**, started with `/crew:watch`. It covers every Claude Code project on the machine: a left nav with status filters and the crew list (sessions grouped by project), a task map (main session hub wired to its agent cards, each with a 60-step budget bar), a plan queue, a finished list, a detail panel for the selected agent, a recent-activity feed and 5-hour / weekly account usage. Below it: each agent's status, model, tokens re-read and written, how full its context is, and a timeline. A **waste card** flags agents that went past 100K context without a handoff, ran over 60 steps, pulled 3+ oversized tool results or 2+ full-size images, ranks them by tokens re-read and names the most common habit to fix in the next brief.
 
 ## Why it saves tokens
 Measured on a real project (36 agents): **~99% of tokens were context re-reads** (1.09 billion re-read vs 5.4 million written). Every step re-reads the whole context, so long agents, long logs and full-size images cost the most. The plugin cuts all three:

@@ -2,27 +2,57 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Bảng điều phối agent</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Dashboard</title>
 <link rel="stylesheet" href="/monitor.css">
+<link rel="stylesheet" href="/monitor-layout.css">
+<link rel="stylesheet" href="/monitor-org-chart.css">
 </head>
 <body>
-<header>
-  <div><h1>Bảng điều phối agent</h1><span class="sub" id="plan"></span></div>
+<header class="top">
+  <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v3"/><circle cx="12" cy="2.6" r="1"/><rect x="4" y="6" width="16" height="12" rx="5"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><path d="M2 11v3M22 11v3"/></svg></span>
+    <div><h1>Agent Dashboard</h1><span class="sub" id="plan"></span></div></div>
   <div class="ctl">
-    <label>Khung giờ <select id="win"><option value="3">3 giờ</option><option value="6" selected>6 giờ</option><option value="24">24 giờ</option></select></label>
-    <label><input type="checkbox" id="onlyRunning"> chỉ agent đang chạy</label>
-    <span class="sub" id="stamp"></span>
+    <span id="health" class="health"></span>
+    <span class="pillctl" title="Tự tải lại dữ liệu mỗi 3 giây">⟳ Tự động cập nhật (3s) · <span id="stamp"></span></span>
+    <label class="pillctl">Khung giờ <select id="win"><option value="3">3 giờ</option><option value="6" selected>6 giờ</option><option value="24">24 giờ</option></select></label>
   </div>
 </header>
-<section class="tiles" id="tiles"></section>
-<section class="card" id="wasteCard" hidden><h2>⚠ Cảnh báo lãng phí token <span class="sub">(sửa thói quen này trong brief tiếp theo)</span></h2><p class="sub" id="wasteSum"></p><ul class="waste" id="waste"></ul></section>
-<section class="grid2">
-  <div class="card"><h2>Dòng thời gian agent <span class="legend" id="legend"></span></h2><div id="timeline"></div></div>
-  <div class="card"><h2>Token viết ra theo model</h2><div id="byModel"></div><h2 class="mt">Ngữ cảnh agent đang chạy</h2><div id="ctxBars"></div></div>
-</section>
-<section class="card"><h2>Kế hoạch <span class="sub" id="planName"></span></h2><div class="kanban" id="kanban"></div></section>
-<section class="card"><h2>Chi tiết từng agent <span class="sub">(bấm để xem 25 bước gần nhất)</span></h2><div id="agents"></div></section>
+<div class="shell">
+  <nav class="side"><div id="nav"></div><h4>Danh sách crew</h4><div id="crews"></div></nav>
+  <main class="mid">
+    <section class="tiles" id="tiles"></section>
+    <section class="card map-card">
+      <div class="card-h"><h2>Bản đồ điều phối tác vụ <span class="sub" id="orgSum"></span></h2>
+        <div class="seg" id="mode"><button data-mode="map">⌘ Sơ đồ thực thi</button><button data-mode="list">☰ Danh sách</button></div></div>
+      <div id="org"></div>
+    </section>
+    <section class="two">
+      <div class="card"><div class="card-h"><h2>☰ Hàng đợi kế hoạch <span class="sub" id="planName"></span></h2></div><div id="queue"></div></div>
+      <div class="card"><div class="card-h"><h2>✓ Đã xong <span class="sub" id="doneSum"></span></h2></div><div id="done"></div></div>
+    </section>
+  </main>
+  <aside class="right">
+    <section class="card"><div class="card-h"><h2>◎ Chi tiết tác vụ</h2></div><div id="detail"></div></section>
+    <section class="card"><div class="card-h"><h2>〜 Hoạt động gần đây</h2></div><div id="feed"></div><button class="wide" id="toLog">Xem nhật ký chi tiết →</button></section>
+  </aside>
+</div>
+<div id="log" class="lower">
+  <section class="card"><h2>Phiên Claude chính <span class="sub" id="sessSum"></span></h2><div id="sessions"></div></section>
+  <section class="card" id="wasteCard" hidden><h2>⚠ Cảnh báo lãng phí token <span class="sub">(sửa thói quen này trong brief tiếp theo)</span></h2><p class="sub" id="wasteSum"></p><ul class="waste" id="waste"></ul></section>
+  <section class="grid2">
+    <div class="card"><h2>Dòng thời gian agent <span class="legend" id="legend"></span></h2><div id="timeline"></div></div>
+    <div class="card"><h2>Token viết ra theo model</h2><div id="byModel"></div><h2 class="mt">Ngữ cảnh agent đang chạy</h2><div id="ctxBars"></div></div>
+  </section>
+  <section class="card"><h2>Chi tiết từng agent <span class="sub">(bấm để xem 25 bước gần nhất)</span></h2><div id="agents"></div></section>
+</div>
+<aside id="drawer" class="drawer" hidden></aside><div id="drawerShade" class="shade" hidden></div>
 <div id="tip" class="tip" hidden></div>
+<script src="/monitor-sessions.js"></script>
 <script src="/monitor.js"></script>
+<script src="/monitor-side-panels.js"></script>
+<script src="/monitor-agent-lanes.js"></script>
+<script src="/monitor-org-chart.js"></script>
+<script src="/monitor-report-drawer.js"></script>
 </body>
 </html>

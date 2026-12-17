@@ -26,7 +26,7 @@ function summarize(file, meta) {
   const steps = [];
   const toolNames = new Map(), acc = { bigResults: 0, worstLen: 0, worstTool: '', bigImages: 0 };
   let peakContext = 0;
-  let outTokens = 0, readTokens = 0, context = 0, model = meta.model || '', startedAt = null, lastAt = null, lastText = '', endedClean = false, handedBack = false;
+  let outTokens = 0, readTokens = 0, context = 0, model = meta.model || '', startedAt = null, lastAt = null, lastText = '', spawned = [], endedClean = false, handedBack = false;
   for (const line of lines) {
     let row; try { row = JSON.parse(line); } catch { continue; }
     if (row.timestamp) { startedAt ??= row.timestamp; lastAt = row.timestamp; }
@@ -44,6 +44,7 @@ function summarize(file, meta) {
     for (const t of tools) {
       steps.push({ at: row.timestamp, text: describeTool(t.name, t.input) });
       toolNames.set(t.id, t.name);
+      if (t.name === 'Agent' || t.name === 'Task') spawned.push(t.id);
       if (t.name === 'SubagentHandback') handedBack = true; // the agent delivered its final report
     }
     const text = parts.filter((c) => c.type === 'text').map((c) => c.text).join(' ').trim();
@@ -56,11 +57,11 @@ function summarize(file, meta) {
     id: path.basename(file).replace(/^agent-|\.jsonl$/g, ''),
     description: meta.description || '(no description)',
     agentType: meta.agentType || '',
-    model, startedAt, lastAt,
+    model, startedAt, lastAt, toolUseId: meta.toolUseId || null, depth: meta.spawnDepth || 1, spawned,
     status: live ? 'running' : endedClean || handedBack ? 'finished' : 'stopped',
     toolCalls: steps.length, outTokens, readTokens, context, peakContext,
     warnings: wasteWarnings({ peakContext, toolCalls: steps.length, lastText, acc }),
-    lastText: lastText.slice(0, 600),
+    lastText: lastText.slice(0, 4000),
     steps: steps.slice(-25).reverse(),
   };
 }
