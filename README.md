@@ -177,7 +177,7 @@ The dashboard only reads Claude Code's own local transcripts (`~/.claude/project
 - **Account limits show "?"**: no usage cache was found. The per-session share of local usage is shown instead.
 
 ## Tests
-The plugin ships a test suite (58 cases) on Node's built-in runner, with no dependencies:
+The plugin ships a test suite (60 cases) on Node's built-in runner, with no dependencies:
 ```bash
 npm test
 ```

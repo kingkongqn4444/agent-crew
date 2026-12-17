@@ -95,3 +95,7 @@ test('the go skill isolates parallel code agents in git worktrees and asks for t
   assert.match(skill, /git worktree remove/);
   assert.match(skill, /test-first evidence/);
 });
+
+test('every agent must bound its waits and stop its background shells before reporting', () => {
+  for (const name of Object.keys(AGENTS)) assert.match(read(`agents/${name}.md`), /Never wait without a limit[\s\S]*stop your own background shells/, name);
+});

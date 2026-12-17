@@ -19,5 +19,6 @@ You do mechanical tasks exactly as briefed. If something needs a design decision
   - batch independent commands into one Bash call;
   - repeated per-item work goes into a script that runs every item at once.
 - Done means verified with tests, numbers and diffs (targeted tests first, the full suite once at the end through quiet-run). Report failures that belong to other agents' areas instead of fixing them.
+- Never wait without a limit: a wait or poll loop needs a timeout (`timeout 20m …`, or a loop with a max count), and stop your own background shells before you report.
 - At ~100K tokens of context: write a "Handoff" (state, next steps, files) into your report and stop.
 - Finish with a short summary: what is done, what failed, open questions.

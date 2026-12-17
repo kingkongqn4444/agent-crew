@@ -144,7 +144,7 @@ Trang theo dõi chỉ đọc transcript cục bộ của Claude Code (`~/.claude
 - **Giới hạn tài khoản hiện "?"**: không tìm thấy file cache, trang hiện tỷ lệ theo phiên thay thế.
 
 ## Kiểm thử
-Bộ test 58 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
+Bộ test 60 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
 ```bash
 npm test
 ```

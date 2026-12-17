@@ -93,3 +93,4 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | P10 | `crew-arch` | Root cause before any fix: reproduce first, stop after 3 failed fixes |
 | P11 | `crew-check` | Two passes (spec, then quality) with the `Spec:` / `Quality:` verdict format |
 | P12 | `go` skill | Parallel code agents in their own git worktrees (add, merge after gate, remove); verify gate asks for test-first evidence |
+| P13 | All agents | Waits and polls have a timeout; agents stop their background shells before reporting |
