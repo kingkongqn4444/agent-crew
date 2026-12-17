@@ -1,0 +1,97 @@
+// The dashboard server end to end: a fake HOME with two projects, the real server on a free port, HTTP checks.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { tempDir, dashed, writeAgent, writeSession, toolCall, finalText, freePort, MONITOR } from './helpers/fixture.mjs';
+
+const servers = [];
+let home, repo;
+
+/** Start the server with extra flags; resolves with its base URL once it prints its banner. */
+async function start(flags = []) {
+  const port = await freePort();
+  const child = spawn(process.execPath, [path.join(MONITOR, 'agent-monitor-server.mjs'), '--port', String(port), ...flags], {
+    env: { ...process.env, HOME: home, TMPDIR: home, AGENT_CREW_PROJECT: repo }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  servers.push(child);
+  await new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; if (out.includes('agent monitor:')) resolve(); });
+    child.stderr.on('data', (d) => { out += d; });
+    child.once('exit', (code) => reject(new Error(`server exited ${code}: ${out}`)));
+    setTimeout(() => reject(new Error('server did not start: ' + out)), 8000);
+  });
+  return `http://127.0.0.1:${port}`;
+}
+const json = async (url) => (await fetch(url)).json();
+
+before(() => {
+  home = tempDir();
+  repo = path.join(home, 'work', 'shop-web');
+  fs.mkdirSync(path.join(repo, 'plans', '261201-checkout'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'plans', '261201-checkout', 'plan.md'),
+    '| # | Phase | Status |\n|---|---|---|\n| 1 | Order API | completed |\n| 2 | Checkout page | in-progress |\n');
+  const projects = path.join(home, '.claude', 'projects');
+  const shop = path.join(projects, dashed(repo)), docs = path.join(projects, dashed('/elsewhere/docs-site'));
+  writeSession(shop, 'S1', { title: 'Checkout and payments', prompt: 'build checkout', cwd: repo }, 2);
+  writeAgent(shop, 'S1', 'a1', { description: 'Order API', agentType: 'crew:crew-dev' }, [toolCall('x', 'Edit', { file_path: 'a.ts' }, 9), finalText('done', 8)], 8);
+  writeSession(docs, 'D1', { title: 'Docs search', prompt: 'add search', cwd: '/elsewhere/docs-site' }, 4);
+  writeAgent(docs, 'D1', 'b1', { description: 'Search box', agentType: 'crew:crew-dev' }, [finalText('done', 6)], 6);
+});
+
+after(() => servers.forEach((s) => s.kill()));
+
+test('GET /api/state returns sessions and agents of every project, tagged by project name', async () => {
+  const st = await json(`${await start()}/api/state`);
+  assert.deepEqual(st.sessions.map((s) => `${s.project}:${s.title}`).sort(), ['docs-site:Docs search', 'shop-web:Checkout and payments']);
+  assert.deepEqual(st.agents.map((a) => `${a.project}:${a.description}`).sort(), ['docs-site:Search box', 'shop-web:Order API']);
+  assert.ok(st.agents.find((a) => a.id === 'a1').home, 'agents of the started-in project are marked home');
+  assert.ok(!Number.isNaN(Date.parse(st.now)));
+});
+
+test('the plan queue reads the newest plans/*/plan.md of the current project', async () => {
+  const st = await json(`${await start()}/api/state`);
+  assert.equal(st.plan, path.join('plans', '261201-checkout', 'plan.md'));
+  assert.deepEqual(st.phases.map((p) => p.status), ['completed', 'in-progress']);
+});
+
+test('--only-this-project limits the state to the current project', async () => {
+  const st = await json(`${await start(['--only-this-project'])}/api/state`);
+  assert.deepEqual([...new Set([...st.sessions, ...st.agents].map((x) => x.project))], ['shop-web']);
+});
+
+test('--hours narrows the window', async () => {
+  const st = await json(`${await start(['--hours', '0.1'])}/api/state`); // 6 minutes
+  assert.deepEqual(st.agents.map((a) => a.id), []);
+  assert.deepEqual(st.sessions.map((s) => s.id).sort(), ['D1', 'S1']);
+});
+
+test('every script and stylesheet the page references is served with the right type', async () => {
+  const base = await start();
+  const page = await (await fetch(base)).text();
+  const assets = [...page.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(assets.length >= 9, 'page lists its assets');
+  assert.ok(assets.includes('/monitor-i18n.js'));
+  for (const a of assets) {
+    const r = await fetch(base + a);
+    assert.equal(r.status, 200, a);
+    assert.match(r.headers.get('content-type'), a.endsWith('.css') ? /text\/css/ : /javascript/, a);
+    assert.equal(await r.text(), fs.readFileSync(path.join(MONITOR, a.slice(1)), 'utf8'), a);
+  }
+});
+
+test('unknown paths fall back to the page, and files outside the whitelist are never served', async () => {
+  const base = await start();
+  for (const p of ['/anything', '/agent-monitor-server.mjs', '/../package.json', '/%2e%2e/README.md']) {
+    const r = await fetch(base + p);
+    assert.equal(r.status, 200, p);
+    assert.match(await r.text(), /<title>Agent Dashboard<\/title>/, p);
+  }
+});
+
+test('the server listens on 127.0.0.1 only', () => {
+  const src = fs.readFileSync(path.join(MONITOR, 'agent-monitor-server.mjs'), 'utf8');
+  assert.match(src, /\.listen\(port, '127\.0\.0\.1'/);
+});

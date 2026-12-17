@@ -1,10 +1,14 @@
 # crew: a cheap, fast multi-agent crew for Claude Code
 
+**English** | [Tiếng Việt](README.vi.md)
+
+[![test](https://github.com/kingkongqn4444/agent-crew/actions/workflows/test.yml/badge.svg)](https://github.com/kingkongqn4444/agent-crew/actions/workflows/test.yml)
+
 A Claude Code plugin for running many background agents **cheaply**, without losing quality or speed. It ships five role agents with their model and effort already set, an orchestration skill with a verify gate, two token-saving scripts, a reminder hook that survives compaction, and a live local dashboard in English and Vietnamese.
 
 ![Agent dashboard (English, sample data)](docs/dashboard-en.png)
 
-<sub>Screenshot taken with sample data. The dashboard also speaks Vietnamese: click **VI** in the header ([screenshot](docs/dashboard-vi.png)).</sub>
+<sub>Screenshot taken with sample data. The UI is in English by default; click **VI** in the header for Vietnamese.</sub>
 
 ---
 
@@ -18,7 +22,7 @@ A Claude Code plugin for running many background agents **cheaply**, without los
 - [Configuration](#configuration)
 - [Privacy](#privacy)
 - [Troubleshooting](#troubleshooting)
-- [Hướng dẫn nhanh (tiếng Việt)](#hướng-dẫn-nhanh-tiếng-việt)
+- [Tests](#tests)
 
 ---
 
@@ -40,19 +44,22 @@ The crew cuts all of them:
 ### 5 role agents
 | Agent | Model / effort | Tools | Use it for |
 |---|---|---|---|
-| `crew-arch` | Opus / high | read + write | System design, data safety, tricky math, first-of-a-kind pipelines, unknown bugs, final review |
-| `crew-dev` | Sonnet / medium | read + write | Code from a written spec or plan: features, UI, APIs, tests |
+| `crew-arch` | Opus / high | read + write | System design, data safety, tricky math, first-of-a-kind pipelines, unknown bugs (root cause before any fix), final review |
+| `crew-dev` | Sonnet / medium | read + write | Code from a written spec or plan, **test first**: features, UI, APIs |
 | `crew-art` | Sonnet / medium | read + write | Asset pipelines: image/video generation, cutting sprite sheets, conversions, contact sheets |
 | `crew-run` | Haiku / low | read + write | Builds and tests, obvious fixes, running scripts, cleanup, regenerating files |
-| `crew-check` | Sonnet / low | **read-only** | Looks at images, diffs or test output and returns a short `PASS` / `FAIL` verdict |
+| `crew-check` | Sonnet / low | **read-only** | Reviews diffs in two passes (spec, then quality), images and test output; short `PASS` / `FAIL` verdict |
 
-Each agent carries standing rules: route noisy commands through `quiet-run.sh`, images through `peek-image.sh`, grep before reading, batch commands, and hand off at about 100K context.
+Each agent carries standing rules: route noisy commands through `quiet-run.sh`, images through `peek-image.sh`, grep before reading, batch commands, and hand off at about 100K context. On top of that, each role has its own discipline:
+- **`crew-dev` works test first**: write a test that fails for the expected reason, make it pass with the smallest change, tidy up while green, never weaken a test to get green. The report shows the red line and the green run.
+- **`crew-arch` debugs root cause first**: reproduce, check recent changes, trace the bad value back, test one hypothesis at a time, fix the cause with a failing test, and stop patching after 3 failed fixes.
+- **`crew-check` reviews in two passes**: first "does it do exactly what the brief asks, nothing missing, nothing extra", then quality (edge cases, errors, security, real assertions). Verdict: `Spec: PASS|FAIL`, `Quality: PASS|FAIL`, at most 5 problems with `file:line` and severity.
 
 ### The `go` skill (`/crew:go`)
 How to run a job with the crew:
-1. **Split**: one deliverable per agent, ≤ 60 tool calls; independent units in parallel (max 4 at once, each owning distinct files); a short context pack instead of long docs.
+1. **Split**: one deliverable per agent, ≤ 60 tool calls; independent units in parallel (max 4 at once, each owning distinct files, **each code agent in its own git worktree**, merged back only after its gate passes); a short context pack instead of long docs.
 2. **Route**: send each unit to the cheapest agent that fits (table above).
-3. **Verify gate**: a unit is done only when `crew-run` shows the project's checks passing (with exit codes) and, for visual or risky changes, `crew-check` returns `PASS`. The agent's own "done" does not count.
+3. **Verify gate**: a unit is done only when `crew-run` shows the project's checks passing (with exit codes), code units show their test-first evidence, and, for visual or risky changes, `crew-check` passes both review passes. The agent's own "done" does not count.
 4. **Escalate only on failure**: 2 failures on Haiku move the unit to Sonnet; 2 on Sonnet move it to `crew-arch`.
 5. **Report once** per finished batch, listing commands, exit codes and verdicts.
 
@@ -103,7 +110,7 @@ Open the dashboard:
 
 **Header**
 - Health light: green "All systems normal", amber when an agent stopped midway, red when the server is unreachable.
-- **EN / VI** language switch (remembered in the browser; `?lang=en` or `?lang=vi` also works). The default follows the browser language.
+- **EN / VI** language switch (remembered in the browser; `?lang=en` or `?lang=vi` also works). English is the default.
 - Time window: 3, 6 or 24 hours.
 
 **Left column**
@@ -169,25 +176,12 @@ The dashboard only reads Claude Code's own local transcripts (`~/.claude/project
 - **A project is missing from the crew list**: only sessions that called agents or are working right now are listed, inside the chosen time window. Try the 24-hour window.
 - **Account limits show "?"**: no usage cache was found. The per-session share of local usage is shown instead.
 
+## Tests
+The plugin ships a test suite (58 cases) on Node's built-in runner, with no dependencies:
+```bash
+npm test
+```
+It covers waste-warning rules, transcript parsing, the dashboard server end to end (on a fake `HOME`, never your real sessions), both dashboard languages, the two scripts, the hook, the plugin packaging and the role rules (test first, root cause, two-pass review, worktrees). Every case is listed in [docs/test-cases.md](docs/test-cases.md). CI runs it on Ubuntu (Node 18, 20, 22) and macOS on every push.
+
 License: MIT
 
----
-
-## Hướng dẫn nhanh (tiếng Việt)
-| Gõ | Làm gì |
-|---|---|
-| `/crew:go <việc cần làm>` | Chia việc lớn cho cả đội agent, tự chọn model rẻ nhất phù hợp, xong báo 1 lần |
-| `/crew:watch` | Mở trang theo dõi agent tại http://localhost:4790 (bấm **VI** trên đầu trang để xem tiếng Việt) |
-| "dùng crew-dev …" | Code theo yêu cầu (Sonnet) |
-| "dùng crew-run …" | Chạy test, sửa lỗi dễ, dọn file (Haiku, rẻ nhất) |
-| "dùng crew-check …" | Soát ảnh/code, trả lời ngắn (Sonnet, chỉ đọc) |
-| "dùng crew-art …" | Chạy quy trình hình ảnh/video (Sonnet) |
-| "dùng crew-arch …" | Việc khó: thiết kế, lỗi lạ, soát cuối (Opus) |
-
-`/crew:go` chỉ báo xong khi đã qua bước kiểm tra (test/tsc có exit code, soát ảnh/diff trả `PASS`). Plugin tự nhắc lại luật giao việc sau mỗi lần compact (tắt bằng `CREW_HOOK=off`).
-
-Ví dụ: `/crew:go làm trang thanh toán theo docs/payment-plan.md, có test`
-
-Cài xong phải thoát Claude Code rồi mở lại thì lệnh mới có. Kiểm tra: chạy `claude plugin list` thấy `crew@agent-crew ✔ enabled` là được.
-
-![Trang theo dõi agent (tiếng Việt, dữ liệu mẫu)](docs/dashboard-vi.png)

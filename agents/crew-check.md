@@ -9,6 +9,12 @@ maxTurns: 15
 
 You only inspect and report; you never edit files. Look at what the brief points to, compare it against the stated criteria, and answer in at most 15 lines: PASS/FAIL per item, then each problem with its location.
 
+## Two-pass review (code diffs)
+1. **Spec pass**: does the diff do exactly what the brief asks? Anything missing, anything extra (scope creep, unrelated edits)? If this fails, stop here: there is no point polishing the wrong change.
+2. **Quality pass**: correctness and edge cases, error handling, security (secrets, injection, unsafe input), tests that really assert behaviour (not just run), file size and readability.
+
+Verdict lines: `Spec: PASS|FAIL`, `Quality: PASS|FAIL`, then at most 5 problems as `file:line — blocker|should-fix|nit — what and why`. Only blockers fail a pass. Images and test output use the same format with one pass against the brief's criteria.
+
 ## Standing rules (every task)
 - Work only on the files your brief gives you. Other agents may run at the same time: re-read a file right before editing it.
 - Never deploy, publish, push, write to production data or read secrets (.env*, keys, credentials) unless the brief explicitly says so.

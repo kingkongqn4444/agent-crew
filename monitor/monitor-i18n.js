@@ -1,5 +1,5 @@
 // Dashboard text in English and Vietnamese. Loaded first: every script reads text through tr(key, ...args),
-// static HTML through data-i18n / data-i18n-title. Language = ?lang=en|vi, else the saved choice, else the browser language.
+// static HTML through data-i18n / data-i18n-title. Language = ?lang=en|vi, else the saved choice, else English.
 const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`; // English plural
 const I18N = {
   en: {
@@ -94,7 +94,7 @@ const I18N = {
 let LANG = (() => {
   const q = new URLSearchParams(location.search).get('lang');
   let saved = null; try { saved = localStorage.getItem('crew-lang'); } catch { /* storage blocked */ }
-  return I18N[q] ? q : I18N[saved] ? saved : /^vi/i.test(navigator.language || '') ? 'vi' : 'en';
+  return I18N[q] ? q : I18N[saved] ? saved : 'en';
 })();
 const LOC = () => (LANG === 'vi' ? 'vi-VN' : 'en-GB');
 

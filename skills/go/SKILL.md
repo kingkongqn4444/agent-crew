@@ -19,16 +19,17 @@ For agents, about 99% of tokens are **context re-reads**: every tool call re-rea
 - One agent = one deliverable in **≤ 60 tool calls**. Bigger jobs split per unit (module, chapter, page, asset batch).
 - Loops belong in scripts: if a step repeats per item, the agent writes or uses a script that handles every item in one run.
 - Dependent units run in sequence; independent units run in parallel, **max 4 at once**, each owning distinct files.
+- **Parallel code work gets its own git worktree** so agents never step on each other's checkout: launch the agent with worktree isolation when the Agent tool offers it, or create one yourself (`git worktree add ../<repo>-<unit> -b crew/<unit>`) and put its path in the brief. Merge a unit's branch back only after its verify gate passes, then `git worktree remove` it. Read-only agents (`crew-check`) don't need one.
 - The orchestrator writes a **context pack** per job (≤ 60 lines: paths, decisions, formats, commands) so agents don't read long docs.
 
 ## 2. Route
 | Agent | Model / effort | For |
 |---|---|---|
-| `crew-arch` | Opus / high | design, data-safety, tricky math, first-of-a-kind pipeline, unknown bug, final review |
-| `crew-dev` | Sonnet / medium | code from a written spec |
+| `crew-arch` | Opus / high | design, data-safety, tricky math, first-of-a-kind pipeline, unknown bug (root cause before fix), final review |
+| `crew-dev` | Sonnet / medium | code from a written spec, test first (red, then green) |
 | `crew-art` | Sonnet / medium | asset pipelines (generation, cutting, conversion, contact sheets) |
 | `crew-run` | Haiku / low | builds/tests + obvious fixes, running scripts, cleanup, regenerating files |
-| `crew-check` | Sonnet / low, read-only | visual or diff QA → ≤ 15-line verdict (keeps images out of long contexts) |
+| `crew-check` | Sonnet / low, read-only | visual or diff QA → two-pass verdict (spec, then quality), ≤ 15 lines; keeps images out of long contexts |
 
 Pipeline:
 1. Plan once (architect or orchestrator).
@@ -40,9 +41,10 @@ Pipeline:
 ## 3. Verify gate (before reporting done)
 A unit is done only when this gate passes; the agent's own "done" does not count.
 1. `crew-run` runs the project's checks for the touched area through quiet-run (type-check/build, targeted tests, lint; the full suite once per batch) and reports each command with its exit code.
-2. If the unit changed visuals or a risky diff, `crew-check` gets the diff path, the check results and small previews, and returns `PASS` or `FAIL` plus at most 5 concrete problems.
-3. All exit codes 0 and the verdict `PASS`: mark the unit done. Otherwise send the failure output back to the owning agent (same model), and apply the escalation rule after 2 failures.
-4. The report to the human lists the evidence: commands, exit codes, verdict. Never "should work".
+2. If the unit changed visuals or a risky diff, `crew-check` gets the diff path, the brief, the check results and small previews, and returns `Spec: PASS|FAIL` and `Quality: PASS|FAIL` plus at most 5 concrete problems.
+3. Code units also show their test-first evidence: the test that failed before the change and passes after it (or the reason no test fits).
+4. All exit codes 0 and both passes `PASS`: mark the unit done. Otherwise send the failure output back to the owning agent (same model), and apply the escalation rule after 2 failures.
+5. The report to the human lists the evidence: commands, exit codes, verdict. Never "should work".
 
 ## 4. Context discipline (already in each crew agent's standing rules)
 - Noisy commands go through `${CLAUDE_PLUGIN_ROOT}/scripts/quiet-run.sh`.
@@ -52,7 +54,7 @@ A unit is done only when this gate passes; the agent's own "done" does not count
 
 ## 5. Brief template (≤ 40 lines)
 1. Goal plus the context-pack path.
-2. Files this agent owns, and what other agents are doing.
+2. Files this agent owns (and its worktree path, if any), and what other agents are doing.
 3. Decisions already made.
 4. Deliverables and done-criteria (which tests/checks must pass).
 5. Forbidden actions for this project (deploy, prod data, secrets, publishing).

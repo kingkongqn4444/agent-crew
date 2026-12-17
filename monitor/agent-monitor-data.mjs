@@ -51,6 +51,7 @@ function summarize(file, meta) {
     if (text) lastText = text;
     endedClean = tools.length === 0 && msg.stop_reason === 'end_turn';
   }
+  if (!startedAt) throw new Error('no readable rows yet'); // empty or fully broken file: skip it this tick
   const mtimeMs = fs.statSync(file).mtimeMs;
   const live = Date.now() - mtimeMs < RUNNING_IF_TOUCHED_MS;
   return {
