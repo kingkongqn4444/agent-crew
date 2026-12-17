@@ -1,15 +1,15 @@
-// "Danh sách" mode of the task map: one block per main session, agents grouped into lanes by state
+// "List" mode of the task map: one block per main session, agents grouped into lanes by state
 // (running cards -> stopped rows -> finished rows, newest first). Sub-agents nest under their parent.
 // Loaded after monitor-side-panels.js; uses its `view` plus monitor.js helpers (esc, fmt, fam, MODELS, STATUS, sw, clock, chip, warnOf, span).
-const DONE_PREVIEW = 8; // finished agents shown before "xem thêm"
+const DONE_PREVIEW = 8; // finished agents shown before "show more"
 const openOver = new Map(); // session id -> user's expand/collapse choice, kept across refreshes
 const toggleLane = (id) => openOver.set(id, !document.querySelector(`.tblock[data-sid="${id}"] .lanes`));
 
-/** Short usage text for a session, e.g. "≈5h 3.2% · tuần 1.1%". */
+/** Short usage text for a session, e.g. "≈5h 3.2% · week 1.1%". */
 function orgUsage(u, id) {
   if (!u?.ready) return '';
   const s = u.bySession?.[id] || {};
-  return u.account?.five == null ? `${pct(s.fiveShare * 100)} 5h · ${pct(s.weekShare * 100)} tuần` : `≈5h ${pct(s.five)} · tuần ${pct(s.week)}`;
+  return u.account?.five == null ? `${pct(s.fiveShare * 100)} 5h · ${pct(s.weekShare * 100)} ${tr('wk')}` : `≈5h ${pct(s.five)} · ${tr('wk')} ${pct(s.week)}`;
 }
 
 /** Children of an agent as small indented lines (recursive). */
@@ -18,7 +18,7 @@ function kidLines(a, kids) {
   if (!ch.length) return '';
   return `<div class="kmini">${ch.map((c) => `<div class="kline ${c.status}" data-pick="${c.id}" style="--c:${MODELS[fam(c.model)]}" title="${esc(c.description)}">
     <span class="ico">${(STATUS[c.status] || STATUS.stopped)[0]}</span>${chip(c)}<span class="t">${esc(c.description)}</span>
-    <span class="m">${c.toolCalls} bước</span></div>${kidLines(c, kids)}`).join('')}</div>`;
+    <span class="m">${tr('steps', c.toolCalls)}</span></div>${kidLines(c, kids)}`).join('')}</div>`;
 }
 
 /** Big card for a running agent: what it is doing, for how long, how heavy. */
@@ -26,7 +26,7 @@ function runCard(a, kids) {
   return `<div class="ocard running${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" style="--c:${MODELS[fam(a.model)]}" title="${esc(a.description)}">
     <div class="top">${chip(a)}<span class="m">${sw(fam(a.model))}${span(a.startedAt)}</span></div>
     <div class="odesc">${esc(a.description)}</div>
-    <div class="m">▶ ${a.toolCalls} bước · đọc ${fmt(a.readTokens || 0)}${warnOf(a)}</div>${kidLines(a, kids)}</div>`;
+    <div class="m">▶ ${tr('steps', a.toolCalls)} · ${tr('readN', fmt(a.readTokens || 0))}${warnOf(a)}</div>${kidLines(a, kids)}</div>`;
 }
 
 /** One compact line for a finished or stopped agent. */
@@ -34,7 +34,7 @@ function row(a, kids) {
   const st = STATUS[a.status] || STATUS.stopped;
   return `<div class="owrap"><div class="orow ${a.status}${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" style="--c:${MODELS[fam(a.model)]}" title="${esc(a.description)}">
     <span class="ico">${st[0]}</span>${chip(a)}<span class="t">${esc(a.description)}${warnOf(a)}</span>
-    <span class="m">${a.toolCalls} bước · ${fmt(a.readTokens || 0)} · ${span(a.startedAt, a.lastAt)} · ${clock(a.lastAt)}</span></div>${kidLines(a, kids)}</div>`;
+    <span class="m">${tr('steps', a.toolCalls)} · ${fmt(a.readTokens || 0)} · ${span(a.startedAt, a.lastAt)} · ${clock(a.lastAt)}</span></div>${kidLines(a, kids)}</div>`;
 }
 
 /** parent = agent whose `spawned` holds my toolUseId, else my main session. */
@@ -65,27 +65,27 @@ function lanes(id, top, kids) {
   const g = { running: [], stopped: [], finished: [] };
   top.forEach((a) => g[laneOf(a, kids)].push(a));
   let html = '';
-  if (g.running.length) html += `<div class="lane run"><div class="lane-h">▶ Đang chạy <b>${g.running.length}</b></div>
+  if (g.running.length) html += `<div class="lane run"><div class="lane-h">▶ ${tr('nav.running')} <b>${g.running.length}</b></div>
     <div class="cards">${g.running.sort(byStart).map((a) => runCard(a, kids)).join('')}</div></div>`;
-  if (g.stopped.length) html += `<div class="lane stop"><div class="lane-h">■ Đã dừng giữa chừng <b>${g.stopped.length}</b></div>
+  if (g.stopped.length) html += `<div class="lane stop"><div class="lane-h">■ ${tr('lane.stop')} <b>${g.stopped.length}</b></div>
     <div class="rows">${g.stopped.sort(byNewest).map((a) => row(a, kids)).join('')}</div></div>`;
   if (g.finished.length) {
     const done = g.finished.sort(byNewest), full = view.more.has('lane:' + id), shown = full ? done : done.slice(0, DONE_PREVIEW);
-    const more = done.length > DONE_PREVIEW ? `<button class="more" data-more="lane:${id}">${full ? 'Thu gọn' : `Xem thêm ${done.length - DONE_PREVIEW}`}</button>` : '';
-    html += `<div class="lane done"><div class="lane-h">✓ Xong <b>${done.length}</b><span class="sub">mới nhất trước</span></div>
+    const more = done.length > DONE_PREVIEW ? `<button class="more" data-more="lane:${id}">${full ? tr('less') : tr('more', done.length - DONE_PREVIEW)}</button>` : '';
+    html += `<div class="lane done"><div class="lane-h">✓ ${tr('lane.done')} <b>${done.length}</b><span class="sub">${tr('newestFirst')}</span></div>
       <div class="rows">${shown.map((a) => row(a, kids)).join('')}</div>${more}</div>`;
   }
   return html;
 }
 
 function sessionHead(s, u, mine, open_) {
-  const [cls, label] = SESSION_STATUS[s.status] || SESSION_STATUS.idle, f = fam(s.model);
+  const [cls, label] = sessStatus(s.status), f = fam(s.model);
   const n = (k) => mine.filter((a) => a.status === k).length, read = mine.reduce((t, a) => t + (a.readTokens || 0), 0);
-  const counts = [n('running') && `<span class="n-run">▶ ${n('running')} đang chạy</span>`, n('stopped') && `<span class="n-stop">■ ${n('stopped')} dừng</span>`,
-    n('finished') && `<span>✓ ${n('finished')} xong</span>`, `<span>đọc ${fmt(read)}</span>`].filter(Boolean).join('');
+  const counts = [n('running') && `<span class="n-run">▶ ${n('running')} ${tr('st.running')}</span>`, n('stopped') && `<span class="n-stop">■ ${n('stopped')} ${tr('st.stopped')}</span>`,
+    n('finished') && `<span>✓ ${n('finished')} ${tr('st.finished')}</span>`, `<span>${tr('readN', fmt(read))}</span>`].filter(Boolean).join('');
   return `<div class="shead" data-toggle="${s.id}" style="--c:${MODELS[f]}">
     <span class="caret">${open_ ? '▾' : '▸'}</span>
-    <span class="stitle" data-open="${s.id}" title="Xem báo cáo phiên">${esc(s.title || 'Phiên ' + s.id.slice(0, 8))}</span>
+    <span class="stitle" data-open="${s.id}" title="${tr('sessReport')}">${esc(s.title || tr('session', s.id.slice(0, 8)))}</span>
     <span class="badge ${cls}">${label}</span><span class="sub">${sw(f)}${esc((s.model || '').replace('claude-', ''))} · ${orgUsage(u, s.id)}</span>
     <span class="counts">${counts}</span></div>`;
 }
@@ -101,5 +101,5 @@ function renderLanes(st, shown) {
     const open_ = openOver.has(id) ? openOver.get(id) : running(id) || order.length === 1;
     const body = open_ ? `<div class="lanes">${lanes(id, roots.get(id) || [], kids)}</div>` : '';
     return `<div class="tblock${open_ ? '' : ' dim'}" data-sid="${id}">${sessionHead(s, st.usage, mineOf(id), open_)}${body}</div>`;
-  }).join('') || '<p class="sub">Không có agent khớp bộ lọc.</p>';
+  }).join('') || `<p class="sub">${tr('noMatch')}</p>`;
 }

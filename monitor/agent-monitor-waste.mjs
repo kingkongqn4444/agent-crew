@@ -26,15 +26,16 @@ export function scanToolResults(parts, toolNames, acc) {
   for (const img of imagesOf(parts)) if ((img.source?.data || '').length > LIMITS.imageChars) acc.bigImages++;
 }
 
-/** Warnings as { k: rule key, t: Vietnamese text }; empty when the agent ran clean. */
+/** Warnings as { k: rule key, t: English text, ...numbers the dashboard uses to word it in its own language }; empty when clean. */
 export function wasteWarnings({ peakContext, toolCalls, lastText, acc }) {
   const out = [];
-  const add = (k, t) => out.push({ k, t });
+  const add = (k, t, v) => out.push({ k, t, ...v });
   if (peakContext > LIMITS.context && !/handoff|bàn giao/i.test(lastText))
-    add('ctx', `ngữ cảnh ${Math.round(peakContext / 1000)}K > 100K mà chưa bàn giao`);
-  if (toolCalls > LIMITS.steps) add('steps', `${toolCalls} bước > ${LIMITS.steps}: chia nhỏ việc`);
+    add('ctx', `context ${Math.round(peakContext / 1000)}K > 100K with no handoff`, { n: Math.round(peakContext / 1000) });
+  if (toolCalls > LIMITS.steps) add('steps', `${toolCalls} steps > ${LIMITS.steps}: split the work`, { n: toolCalls, max: LIMITS.steps });
   if (acc.bigResults >= LIMITS.bigResults)
-    add('output', `${acc.bigResults} kết quả lệnh dài (lớn nhất ${Math.round(acc.worstLen / 1000)}K ký tự, ${acc.worstTool}): dùng quiet-run.sh / grep`);
-  if (acc.bigImages >= LIMITS.bigImages) add('image', `${acc.bigImages} ảnh cỡ lớn: dùng peek-image.sh`);
+    add('output', `${acc.bigResults} long command outputs (largest ${Math.round(acc.worstLen / 1000)}K chars, ${acc.worstTool}): use quiet-run.sh / grep`,
+      { n: acc.bigResults, len: Math.round(acc.worstLen / 1000), tool: acc.worstTool });
+  if (acc.bigImages >= LIMITS.bigImages) add('image', `${acc.bigImages} large images: use peek-image.sh`, { n: acc.bigImages });
   return out;
 }

@@ -1,5 +1,5 @@
-// "Bản đồ điều phối tác vụ": the focused main session as a glowing hub, with curved SVG wires down to its agent
-// cards (running first, then stopped, then newest finished; at most MAP_MAX). "Danh sách" mode hands off to renderLanes().
+// "Task map": the focused main session as a glowing hub, with curved SVG wires down to its agent
+// cards (running first, then stopped, then newest finished; at most MAP_MAX). "List" mode hands off to renderLanes().
 // Loaded after monitor-side-panels.js; uses its `view` and monitor.js helpers (esc, fmt, fam, $, MODELS, STATUS, sw, chip, warnOf, span, stepPct, BOT).
 const MAP_MAX = 6;
 const RANK = { running: 0, stopped: 1, finished: 2 };
@@ -12,12 +12,12 @@ function focusSession(list) {
 }
 
 function hubNode(s, all, u) {
-  const [cls, label] = SESSION_STATUS[s.status] || SESSION_STATUS.idle, f = fam(s.model);
+  const [cls, label] = sessStatus(s.status), f = fam(s.model);
   const done = all.filter((a) => a.status === 'finished').length, p = all.length ? Math.round((done / all.length) * 100) : 0;
-  return `<div class="hub ${s.status}" data-open="${s.id}" title="Xem báo cáo phiên">
-    <div class="hub-top">${BOT}<div><div class="hub-title">${esc(s.title || 'Phiên ' + s.id.slice(0, 8))}</div>
+  return `<div class="hub ${s.status}" data-open="${s.id}" title="${tr('sessReport')}">
+    <div class="hub-top">${BOT}<div><div class="hub-title">${esc(s.title || tr('session', s.id.slice(0, 8)))}</div>
       <div class="hub-meta"><span class="proj-tag">${esc(s.project || '')}</span><span class="badge ${cls}">${label}</span><span>${sw(f)}${esc((s.model || '').replace('claude-', ''))}</span><span>${orgUsage(u, s.id)}</span></div></div></div>
-    <div class="hub-prog">${bar(p)}<span>${done} / ${all.length} tác vụ xong (${p}%)</span></div></div>`;
+    <div class="hub-prog">${bar(p)}<span>${tr('hubProg', done, all.length, p)}</span></div></div>`;
 }
 
 function mapCard(a) {
@@ -25,7 +25,7 @@ function mapCard(a) {
   return `<div class="mcard ${a.status}${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" style="--c:${MODELS[f]}" title="${esc(a.description)}">
     <div class="top">${chip(a)}<span class="m">${sw(f)}${a.status === 'running' ? span(a.startedAt) : span(a.startedAt, a.lastAt)}</span></div>
     <div class="odesc">${esc(a.description)}</div>
-    <div class="m"><span class="st">${st[0]}</span> ${a.toolCalls} bước</div><div class="m">⛁ đọc ${fmt(a.readTokens || 0)}${warnOf(a)}</div>
+    <div class="m"><span class="st">${st[0]}</span> ${tr('steps', a.toolCalls)}</div><div class="m">⛁ ${tr('readN', fmt(a.readTokens || 0))}${warnOf(a)}</div>
     <div class="sbar">${bar(p, p > 100)}<span>${p}%</span></div></div>`;
 }
 
@@ -45,20 +45,20 @@ function drawMapWires(box) {
 
 function mapHtml(st, shown, scoped) {
   const id = focusSession(shown.length ? shown : scoped);
-  if (!id) return '<p class="sub">Không có agent trong khung giờ này.</p>';
+  if (!id) return `<p class="sub">${tr('noAgentsWin')}</p>`;
   const s = (st.sessions || []).find((x) => x.id === id) || { id, title: '', status: 'idle', model: '' };
   const mine = shown.filter((a) => a.session === id)
     .sort((x, y) => RANK[x.status] - RANK[y.status] || String(y.lastAt).localeCompare(String(x.lastAt)));
   const live = mine.filter((a) => a.status !== 'finished'), cards = (live.length ? live : mine).slice(0, MAP_MAX), rest = mine.length - cards.length;
-  $('orgSum').textContent = `${mine.length} agent trong phiên này${view.session ? '' : ' · chọn phiên khác ở cột trái'}`;
+  $('orgSum').textContent = tr('orgSum', mine.length, !!view.session);
   return `<div class="map"><svg class="mwires"></svg>${hubNode(s, scoped.filter((a) => a.session === id), st.usage)}
-    <div class="mcards" style="--n:${Math.max(1, cards.length)}">${cards.map(mapCard).join('') || `<p class="sub">${scoped.some((a) => a.session === id) ? 'Không có agent khớp bộ lọc.' : 'Phiên này chưa gọi agent con nào.'}</p>`}</div>
-    ${rest > 0 ? `<button class="more" data-mode="list">+${rest} tác vụ khác → xem Danh sách</button>` : ''}</div>`;
+    <div class="mcards" style="--n:${Math.max(1, cards.length)}">${cards.map(mapCard).join('') || `<p class="sub">${tr(scoped.some((a) => a.session === id) ? 'noMatch' : 'noSubAgents')}</p>`}</div>
+    ${rest > 0 ? `<button class="more" data-mode="list">${tr('moreTasks', rest)}</button>` : ''}</div>`;
 }
 
 function renderOrg(st, shown, scoped) {
   document.querySelectorAll('#mode [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === view.mode));
-  if (view.mode === 'list') $('orgSum').textContent = `${shown.length} agent`;
+  if (view.mode === 'list') $('orgSum').textContent = tr('nAgents', shown.length);
   const html = view.mode === 'list' ? renderLanes(st, shown) : mapHtml(st, shown, scoped);
   if (html === orgKey) return; // nothing changed: keep DOM, scroll and animations untouched
   orgKey = html; $('org').innerHTML = html;

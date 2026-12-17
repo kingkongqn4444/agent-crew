@@ -74,3 +74,4 @@ header.top { position:sticky; top:0; z-index:4; display:flex; justify-content:sp
 .proj { display:flex; justify-content:space-between; margin:10px 4px 6px; font-size:11.5px; font-weight:600; color:#9fb4d8; }
 .proj span { color:var(--mute); font-weight:400; }
 .proj-tag { padding:1px 8px; border-radius:99px; background:#3b82f622; border:1px solid #3b82f655; color:#cfe0ff; }
+.seg.lang button { padding:4px 9px; font-weight:600; letter-spacing:.04em; }

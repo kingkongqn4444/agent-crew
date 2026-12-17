@@ -54,7 +54,7 @@ function currentPlan() {
   return dirs[0] ? path.join(plans, dirs[0], 'plan.md') : null;
 }
 
-const STATIC = { '/monitor.css': 'text/css', '/monitor.js': 'text/javascript', '/monitor-sessions.js': 'text/javascript',
+const STATIC = { '/monitor.css': 'text/css', '/monitor.js': 'text/javascript', '/monitor-sessions.js': 'text/javascript', '/monitor-i18n.js': 'text/javascript',
   '/monitor-org-chart.js': 'text/javascript', '/monitor-report-drawer.js': 'text/javascript', '/monitor-org-chart.css': 'text/css',
   '/monitor-side-panels.js': 'text/javascript', '/monitor-agent-lanes.js': 'text/javascript', '/monitor-layout.css': 'text/css' };
 
