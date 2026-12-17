@@ -6,9 +6,9 @@
 
 A Claude Code plugin for running many background agents **cheaply**, without losing quality or speed. It ships five role agents with their model and effort already set, an orchestration skill with a verify gate, two token-saving scripts, a reminder hook that survives compaction, and a live local dashboard in English and Vietnamese.
 
-![Agent dashboard (English, sample data)](docs/dashboard-en.png)
+![Agent dashboard: live agents, task map, plan queue (sample data)](docs/dashboard.gif)
 
-<sub>Screenshot taken with sample data. The UI is in English by default; click **VI** in the header for Vietnamese.</sub>
+<sub>Recorded with sample data · [HD video](docs/dashboard.mp4) · English by default, click **VI** in the header for Vietnamese.</sub>
 
 ---
 
@@ -42,13 +42,13 @@ The crew cuts all of them:
 ## What's inside
 
 ### 5 role agents
-| Agent | Model / effort | Tools | Use it for |
-|---|---|---|---|
-| `crew-arch` | Opus / high | read + write | System design, data safety, tricky math, first-of-a-kind pipelines, unknown bugs (root cause before any fix), final review |
-| `crew-dev` | Sonnet / medium | read + write | Code from a written spec or plan, **test first**: features, UI, APIs |
-| `crew-art` | Sonnet / medium | read + write | Asset pipelines: image/video generation, cutting sprite sheets, conversions, contact sheets |
-| `crew-run` | Haiku / low | read + write | Builds and tests, obvious fixes, running scripts, cleanup, regenerating files |
-| `crew-check` | Sonnet / low | **read-only** | Reviews diffs in two passes (spec, then quality), images and test output; short `PASS` / `FAIL` verdict |
+| Agent | Model | Use it for |
+|---|---|---|
+| `crew-arch` | Opus · high | Design, data safety, unknown bugs, final review |
+| `crew-dev` | Sonnet · medium | Code from a spec, test first |
+| `crew-art` | Sonnet · medium | Image/video pipelines, sprite sheets |
+| `crew-run` | Haiku · low | Builds, tests, scripts, cleanup |
+| `crew-check` | Sonnet · low | Read-only review: diffs, images, test output |
 
 Each agent carries standing rules: route noisy commands through `quiet-run.sh`, images through `peek-image.sh`, grep before reading, batch commands, and hand off at about 100K context. On top of that, each role has its own discipline:
 - **`crew-dev` works test first**: write a test that fails for the expected reason, make it pass with the smallest change, tidy up while green, never weaken a test to get green. The report shows the red line and the green run.

@@ -93,3 +93,9 @@ test('no client script hard-codes Vietnamese text outside the dictionary', () =>
     assert.deepEqual(lines, [], f);
   }
 });
+
+test('token counts are shown as whole numbers, K or M', () => {
+  const src = fs.readFileSync(path.join(MONITOR, 'monitor.js'), 'utf8').match(/const fmt = .*;/)[0];
+  const fmt = vm.runInNewContext(src + ' fmt');
+  assert.deepEqual([fmt(720.0000000000273), fmt(0), fmt(undefined), fmt(41_500), fmt(2_160_000)], ['720', '0', '0', '42K', '2.2M']);
+});

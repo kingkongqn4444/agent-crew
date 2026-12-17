@@ -6,9 +6,9 @@
 
 Plugin Claude Code giúp chạy nhiều agent nền **rẻ** mà không mất chất lượng hay tốc độ. Gồm 5 agent theo vai trò (đã chọn sẵn model và mức suy nghĩ), skill điều phối có bước kiểm tra trước khi báo xong, 2 script tiết kiệm token, hook nhắc luật sống sót qua compact, và trang theo dõi agent chạy trên máy (tiếng Anh và tiếng Việt).
 
-![Trang theo dõi agent (dữ liệu mẫu)](docs/dashboard-en.png)
+![Trang theo dõi agent: agent đang chạy, bản đồ tác vụ, hàng đợi (dữ liệu mẫu)](docs/dashboard.gif)
 
-<sub>Ảnh chụp bằng dữ liệu mẫu. Bấm **VI** trên đầu trang để chuyển sang tiếng Việt.</sub>
+<sub>Quay bằng dữ liệu mẫu · [Video HD](docs/dashboard.mp4) · Bấm **VI** trên đầu trang để chuyển sang tiếng Việt.</sub>
 
 ---
 
@@ -40,13 +40,13 @@ Plugin Claude Code giúp chạy nhiều agent nền **rẻ** mà không mất ch
 ## Có gì bên trong
 
 ### 5 agent theo vai trò
-| Agent | Model / mức suy nghĩ | Quyền | Dùng cho |
-|---|---|---|---|
-| `crew-arch` | Opus / cao | đọc + ghi | Thiết kế hệ thống, an toàn dữ liệu, toán khó, quy trình làm lần đầu, lỗi lạ (tìm nguyên nhân gốc trước khi sửa), soát cuối |
-| `crew-dev` | Sonnet / vừa | đọc + ghi | Viết code theo spec hoặc kế hoạch, **viết test trước**: tính năng, UI, API |
-| `crew-art` | Sonnet / vừa | đọc + ghi | Quy trình hình ảnh: tạo ảnh/video, cắt sprite sheet, chuyển định dạng |
-| `crew-run` | Haiku / thấp | đọc + ghi | Build, chạy test, sửa lỗi dễ, chạy script, dọn file |
-| `crew-check` | Sonnet / thấp | **chỉ đọc** | Soát diff hai lớp (đúng yêu cầu, rồi chất lượng), soát ảnh, kết quả test; trả lời ngắn `PASS` / `FAIL` |
+| Agent | Model | Dùng cho |
+|---|---|---|
+| `crew-arch` | Opus · cao | Thiết kế, an toàn dữ liệu, lỗi lạ, soát cuối |
+| `crew-dev` | Sonnet · vừa | Viết code theo spec, test trước |
+| `crew-art` | Sonnet · vừa | Quy trình ảnh/video, cắt sprite sheet |
+| `crew-run` | Haiku · thấp | Build, test, chạy script, dọn file |
+| `crew-check` | Sonnet · thấp | Chỉ đọc: soát diff, ảnh, kết quả test |
 
 Agent nào cũng có sẵn luật: lệnh ồn chạy qua `quiet-run.sh`, ảnh qua `peek-image.sh`, grep trước khi đọc, gộp lệnh, bàn giao ở khoảng 100K ngữ cảnh. Thêm vào đó, mỗi vai có kỷ luật riêng:
 - **`crew-dev` viết test trước**: viết test thấy nó đỏ đúng lý do, sửa ít nhất để xanh, dọn code khi vẫn xanh, không bao giờ nới test cho qua. Báo cáo kèm dòng đỏ và lần chạy xanh.
