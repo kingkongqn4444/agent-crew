@@ -12,10 +12,19 @@ A Claude Code plugin for running many background agents **cheaply**, without los
 
 ---
 
+## First time? 4 steps
+1. **Install**: type `/plugin marketplace add kingkongqn4444/agent-crew`, then `/plugin install crew@agent-crew`, then restart Claude Code.
+2. **Set up your project**: type `/crew:setup`. It looks around, shows what it would add, and writes only after you say yes.
+3. **Ask for the work**: type `/crew:go` and say what you want in plain words, for example `/crew:go add a contact form, with tests`. You see the list of tasks and a token estimate first.
+4. **Watch**: type `/crew:watch`. "Verified" means a script ran the task's checks and they passed (work judged by taste, such as copy or art, is scored by a second agent), not that an agent said "done".
+
+---
+
 ## Contents
 - [Why it saves tokens](#why-it-saves-tokens)
 - [What's inside](#whats-inside)
 - [Install](#install)
+- [Guards](#guards)
 - [Use](#use)
 - [The dashboard](#the-dashboard)
 - [Token-saving scripts](#token-saving-scripts)
@@ -23,6 +32,7 @@ A Claude Code plugin for running many background agents **cheaply**, without los
 - [Privacy](#privacy)
 - [Troubleshooting](#troubleshooting)
 - [Tests](#tests)
+- [Credits](#credits)
 
 ---
 
@@ -60,12 +70,24 @@ How to run a job with the crew:
 1. **Split**: one deliverable per agent, ≤ 60 tool calls; independent units in parallel (max 4 at once, each owning distinct files, **each code agent in its own git worktree**, merged back only after its gate passes); one short context pack (`/crew:setup`) instead of long docs.
 2. **Route**: send each unit to the cheapest agent that fits (table above).
 3. **Report before launch**: the plan is written as a run sheet (`plans/<run>/plan.md` plus one short brief per unit, each with 2 to 8 steps). A preflight script checks it: missing steps, more than 60 planned calls, two parallel units owning the same file, more than 4 at once. It also estimates tokens from your own past agents, always with the sample size. Clean result: launch. Warnings: it asks you first.
-4. **Verify gate**: a unit is done only when `crew-run` shows the project's checks passing (with exit codes), code units show their test-first evidence, and, for visual or risky changes, `crew-check` passes both review passes. The agent's own "done" does not count; passing evidence is recorded with `crew-close.mjs`.
+4. **Verify gate**: a script, `crew-verify.mjs`, runs the check commands written in the task's brief and saves the exit codes to `verify.json`. `crew-close.mjs` refuses "completed" without a fresh pass, also when the task's files changed after the check. Work no command can test (text, design) is scored by `crew-check` instead, at most 3 rounds. A pass only proves what the check tests.
 5. **Escalate only on failure**: 2 failures on Haiku move the unit to Sonnet; 2 on Sonnet move it to `crew-arch`.
-6. **Report once** per finished batch, listing commands, exit codes and verdicts.
+6. **Report once** per finished batch, listing commands, exit codes and verdicts, plus a few quality numbers (`crew-stats.mjs`: how many tasks passed on the first check, tokens per passed task).
+
+Five short **playbooks** (brief, code, image, game, marketing) are read only by a task that matches.
 
 ### Project setup (`/crew:setup`)
-A script detects your stack, package manager, test/build/lint/typecheck commands and top-level folders, and writes them to `.claude/crew-context.md`. Briefs point to that file, so agents don't spend steps rediscovering the project. The detection itself uses no model tokens. It reads a fixed list of manifest files, never `.env` or script bodies. Add your own rules at the bottom: once you edit the file, setup never overwrites it.
+A script detects your stack, package manager, test/build/lint/typecheck commands and top-level folders. It reads a fixed list of manifest files, never `.env` or script bodies, and the detection uses no model tokens.
+
+**It asks before writing** (changed from 1.4, which wrote right away). First you get a preview, then you choose all, some or nothing:
+
+| Item | File | What it is |
+|---|---|---|
+| `context` | `.claude/crew-context.md` | Facts the agents read, so they don't rediscover the project |
+| `claude-md` | `CLAUDE.md` | A starter file, only if you have none |
+| `lessons` | `.claude/crew-lessons.md` | Short notes on mistakes not to repeat, at most 15 |
+
+A file you already have is left as it is; the one exception is a context file setup made and you never edited, which it can refresh. Lessons stay on your machine: the file is added to git's local exclude file (`.git/info/exclude`), not to `.gitignore`.
 
 ### SessionStart hook
 Prints a 4-line routing reminder on startup, `/clear` and compaction, so the crew rules survive a compacted context. Turn it off with `CREW_HOOK=off`.
@@ -91,6 +113,35 @@ Then restart Claude Code.
 - Claude Code with plugin support.
 - Node.js 18+ for the dashboard.
 - Optional: ImageMagick (`magick`) for `peek-image.sh`. On macOS, `sips` is used when ImageMagick is missing (no cropping).
+
+## Guards
+Two hooks are on as soon as the plugin is installed. To turn one off, set the variable before starting Claude Code, for example `CREW_SAFETY_GUARD=off claude`.
+
+| Guard | What it stops | Off switch |
+|---|---|---|
+| Launch guard | Starting a planned task (a prompt beginning `Run: … plan.md U<n>`) when the plan was never checked, failed its check, or changed since. The message gives the command that fixes it. | `CREW_LAUNCH_GUARD=off` |
+| Safety guard | **Crew agents only**: reading secret files (`.env`, keys), pushing or publishing, recursive deletes outside the project, git commands that throw away work, `DROP`/`TRUNCATE`, and writing their own proof of a pass | `CREW_SAFETY_GUARD=off` |
+
+Your own session is never stopped by the safety guard: when you ask for a push or a deploy, the main session does it.
+
+### Limits of the safety guard
+It stops **mistakes, not attackers**. It reads the command text, so it does not see:
+- a script that reads `.env` itself;
+- what a script or `make` target does inside (names like `deploy.sh` or `make deploy` are blocked by name only);
+- commands sent over `ssh` or `docker exec`;
+- SQL inside a `.sql` file;
+- deletions by `rsync --delete`;
+- tools other than Bash, Read, Edit, Write and Grep (for example MCP tools).
+
+Files inside temporary folders (outside your project) are not treated as secrets. **Without Node there is no guard at all.** For real isolation use Claude Code's sandbox and permission rules. An optional extra for `.claude/settings.json` (it applies to your own session too, and does not stop a script from reading the file):
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)"]
+  }
+}
+```
 
 ## Use
 Once per project, let the crew learn the stack:
@@ -191,6 +242,8 @@ Logs and previews go to `$AGENT_CREW_TMP` (default `$TMPDIR/agent-crew`).
 | Variable | Effect |
 |---|---|
 | `CREW_HOOK=off` | Disable the SessionStart reminder |
+| `CREW_LAUNCH_GUARD=off` | Disable the [launch guard](#guards) |
+| `CREW_SAFETY_GUARD=off` | Disable the [safety guard](#guards) |
 | `AGENT_CREW_TMP` | Folder for `quiet-run.sh` logs and `peek-image.sh` previews |
 | `AGENT_CREW_PROJECT` | Project folder the dashboard treats as "this project" (run report, `--only-this-project`) |
 
@@ -204,11 +257,21 @@ The dashboard only reads Claude Code's own local transcripts (`~/.claude/project
 - **Account limits show "?"**: no usage cache was found. The per-session share of local usage is shown instead.
 
 ## Tests
-The plugin ships a test suite (170 cases) on Node's built-in runner, with no dependencies:
+The plugin ships a test suite (248 cases) on Node's built-in runner, with no dependencies:
 ```bash
 npm test
 ```
-It covers waste-warning rules, transcript parsing, the dashboard server end to end (on a fake `HOME`, never your real sessions), both dashboard languages, the two scripts, the hook, the plugin packaging and the role rules (test first, root cause, two-pass review, worktrees). Every case is listed in [docs/test-cases.md](docs/test-cases.md). CI runs it on Ubuntu (Node 18, 20, 22) and macOS on every push.
+It covers waste-warning rules, transcript parsing, the dashboard server end to end (on a fake `HOME`, never your real sessions), both dashboard languages, the scripts, both guards, the verify gate, setup, the playbooks, the hooks, the plugin packaging and the role rules (test first, root cause, two-pass review, worktrees). Every case is listed in [docs/test-cases.md](docs/test-cases.md). CI runs it on Ubuntu (Node 18, 20, 22) and macOS on every push.
+
+## Credits
+Ideas were taken from these projects and rewritten in our own words; no code or text is copied.
+
+| Source | Author | License |
+|---|---|---|
+| [superpowers](https://github.com/obra/superpowers) | Jesse Vincent | MIT |
+| ECC (prompt-optimizer by YannJY02) | Affaan Mustafa | MIT |
+| ClaudeKit skills `ai-artist` and `copywriting` | ClaudeKit | MIT, as declared in their headers |
+| ClaudeKit skill `pixelfx` (method by Hugo Duprez) | ClaudeKit | MIT, as declared in its header |
 
 License: MIT
 

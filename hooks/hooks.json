@@ -1,11 +1,25 @@
 {
-  "description": "Re-inject the crew routing reminder after startup, /clear and compaction so it is never forgotten.",
+  "description": "Re-inject the crew routing reminder after startup, /clear and compaction, and guard crew launches and crew tool calls.",
   "hooks": {
     "SessionStart": [
       {
         "matcher": "startup|clear|compact",
         "hooks": [
           { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\"" }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Agent",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-guard.sh\" launch", "timeout": 10 }
+        ]
+      },
+      {
+        "matcher": "Bash|Read|Edit|Write|Grep",
+        "hooks": [
+          { "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-guard.sh\" safety", "timeout": 10 }
         ]
       }
     ]

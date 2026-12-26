@@ -117,3 +117,23 @@ test('the go skill writes a run sheet, runs preflight before launch, records the
   assert.match(skill, /\| # \| Phase \| Status \| Agent \| Owns \| Depends \|/);
   assert.ok(skill.split('\n').length <= 77);
 });
+
+test('hooks.json wires the launch guard to Agent and the safety guard to the file and shell tools', () => {
+  const pre = JSON.parse(read('hooks/hooks.json')).hooks.PreToolUse;
+  const wired = pre.map((h) => `${h.matcher} ${h.hooks[0].command.split(' ').at(-1)}`);
+  assert.deepEqual(wired, ['Agent launch', 'Bash|Read|Edit|Write|Grep safety']);
+  for (const g of ['launch', 'safety']) assert.ok(fs.existsSync(path.join(ROOT, `hooks/guard-${g}.mjs`)), g);
+});
+
+test('every test file is listed in docs/test-cases.md', () => {
+  const doc = read('docs/test-cases.md');
+  for (const f of fs.readdirSync(path.join(ROOT, 'tests')).filter((n) => n.endsWith('.test.mjs'))) assert.ok(doc.includes(`tests/${f}`), f);
+});
+
+test('both READMEs open with the 4 first steps and state off switches, limits and credits', () => {
+  for (const [file, first] of [['README.md', 'First time? 4 steps'], ['README.vi.md', 'Mới dùng? 4 bước']]) {
+    const body = read(file);
+    assert.equal(body.match(/^## (.*)$/m)[1], first, file);
+    for (const s of ['CREW_LAUNCH_GUARD=off', 'CREW_SAFETY_GUARD=off', 'rsync --delete', 'docker exec', '"deny"', 'Jesse Vincent', 'Affaan Mustafa', 'YannJY02', 'Hugo Duprez']) assert.ok(body.includes(s), `${file}: ${s}`);
+  }
+});

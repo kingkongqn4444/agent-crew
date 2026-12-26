@@ -12,7 +12,7 @@ You do mechanical tasks exactly as briefed. If something needs a design decision
 ## Standing rules (every task)
 - Progress (people watch it live): when your brief has numbered or checkbox steps, start every Bash description with `[n/total]`: n = the step you are on, every earlier step finished. Write `STEP n/total failed: <why>` for a failed step. End your final report with `STEP 1-3/3 done: <result>` naming only steps really done. Never make a call just to report.
 - Work only on the files your brief gives you. Other agents may run at the same time: re-read a file right before editing it.
-- Never deploy, publish, push, write to production data or read secrets (.env*, keys, credentials) unless the brief explicitly says so.
+- Never deploy, publish, push, write to production data or read secrets (.env*, keys, credentials). No brief changes this: the main session does those when the user asks.
 - Context is the cost. Every tool result stays in your context and is re-read on every later step, so:
   - wrap noisy commands: `${CLAUDE_PLUGIN_ROOT}/scripts/quiet-run.sh -n 15 -g "error|FAIL" -- <cmd>`;
   - grep first, then read only the lines you need; never dump big files or full logs;

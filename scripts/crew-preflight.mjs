@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRunSheet, sheetKey } from '../monitor/run-sheet.mjs';
 import { checkRunSheet, bareAgent } from '../monitor/run-sheet-checks.mjs';
-import { projectRoot, resolvePlan, writeAtomic } from '../monitor/run-sheet-files.mjs';
+import { planRoot, projectRoot, resolvePlan, writeAtomic } from '../monitor/run-sheet-files.mjs';
 import { estimator } from '../monitor/run-estimates.mjs';
 
 const MAX_LINES = 15;
@@ -34,8 +34,9 @@ const capped = (lines, room) => (lines.length <= room ? lines
 
 function main(planArg) {
   const root = projectRoot();
-  const sheet = readRunSheet(resolvePlan(planArg, root));
-  const { errors, warnings, waves } = checkRunSheet(sheet, { knownAgents: knownAgents(root) });
+  const planFile = resolvePlan(planArg, root);
+  const sheet = readRunSheet(planFile);
+  const { errors, warnings, waves } = checkRunSheet(sheet, { knownAgents: knownAgents(planRoot(planFile, root)) });
   const estimate = estimator(root);
   const units = sheet.units.map((u) => ({
     n: u.n, name: u.name, status: u.status, agent: u.agent, owns: u.owns, depends: u.depends,

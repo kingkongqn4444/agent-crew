@@ -84,3 +84,12 @@ test('CREW_HOOK=off silences the hook', () => {
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
 });
+
+test('every bundled script and hook module parses', () => {
+  for (const dir of ['scripts', 'hooks', 'monitor']) {
+    for (const f of fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.mjs'))) {
+      const r = spawnSync(process.execPath, ['--check', path.join(ROOT, dir, f)], { encoding: 'utf8' });
+      assert.equal(r.status, 0, `${dir}/${f}: ${r.stderr}`);
+    }
+  }
+});

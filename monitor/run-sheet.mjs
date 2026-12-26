@@ -69,7 +69,21 @@ export function unitFile(dir, n, link = '') {
   return fs.realpathSync(file).startsWith(fs.realpathSync(dir) + path.sep) ? file : null;
 }
 
-const list = (cell = '') => cell.replace(/`/g, '').split(/[,\s]+/).filter((v) => v && v !== '-');
+// A backticked entry is one entry whatever it holds (spaces, commas), and so is a `{a,b}` group.
+const list = (cell = '') => (cell.match(/(?:`[^`]*`|\{[^{}]*\}|[^,\s`{}]|[`{}])+/g) || [])
+  .map((v) => v.replace(/`/g, '').trim()).filter((v) => v && v !== '-');
+
+/** `- Check:` commands, plus the lines that look like a Check bullet but cannot be read as one. */
+function checkLines(lines) {
+  const checks = [], badChecks = [];
+  for (const i of proseLines(lines)) {
+    if (!/^\s*[-*+]\s+\**\s*checks?\s*\**\s*:/i.test(lines[i])) continue;
+    const cmd = lines[i].match(/^- Check:[ \t]*`([^`]*[^`\\\s])`[ \t]*$/)?.[1];
+    if (cmd?.trim()) checks.push(cmd);
+    else badChecks.push({ line: i + 1, text: lines[i].trim() });
+  }
+  return { checks, badChecks };
+}
 
 function readUnit(dir, cols, { n, values }) {
   const cell = (name) => values[cols[name]] ?? '';
@@ -85,14 +99,15 @@ function readUnit(dir, cols, { n, values }) {
   return {
     n, name: cell('phase') || values[2], status: cell('status'), file,
     agent: cell('agent').replace(/^-$/, '') || field('Owner') || '',
-    owns: list(cell('owns')), depends, calls: calls ? Number(calls) : null, gate: meta('Gate'), blocked: meta('Blocked'),
+    owns: list(cell('owns')), depends, calls: calls ? Number(calls) : null, ...checkLines(lines), gate: meta('Gate'), blocked: meta('Blocked'),
     steps: stepLines(lines).map((i) => ({ text: lines[i].replace(/^\s*[-*] \[.\] /, '').trim(), done: /\[[xX]\]/.test(lines[i]) })),
   };
 }
 
 /** Hash of what preflight judged. Progress (status, ticks, gate) is left out, so only a changed plan makes a check out of date. */
 export function sheetKey(sheet) {
-  const plan = sheet.units.map((u) => [u.n, u.name, u.agent, u.owns, u.depends, u.calls, u.steps.map((s) => s.text)]);
+  const plan = sheet.units.map((u) => [u.n, u.name, u.agent, u.owns, u.depends, u.calls, u.steps.map((s) => s.text), ...(u.checks.length ? [u.checks] : []),
+    ...(u.badChecks.length ? [{ bad: u.badChecks.map((b) => b.text) }] : [])]);
   return crypto.createHash('sha256').update(JSON.stringify(plan)).digest('hex').slice(0, 16);
 }
 

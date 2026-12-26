@@ -19,14 +19,14 @@ For agents, about 99% of tokens are **context re-reads**: every tool call re-rea
 - One agent = one deliverable in **≤ 60 tool calls**. Bigger jobs split per unit (module, chapter, page, asset batch).
 - Loops belong in scripts: if a step repeats per item, the agent writes or uses a script that handles every item in one run.
 - Dependent units run in sequence; independent units run in parallel, **max 4 at once**, each owning distinct files.
-- **Parallel code work gets its own git worktree** so agents never step on each other's checkout: launch the agent with worktree isolation when the Agent tool offers it, or create one yourself (`git worktree add ../<repo>-<unit> -b crew/<unit>`) and put its path in the brief. Merge a unit's branch back only after its verify gate passes, then `git worktree remove` it. Read-only agents (`crew-check`) don't need one.
-- Point briefs to the project's context pack `.claude/crew-context.md` so agents don't rediscover the stack; if it is missing, run `/crew:setup` (a script, no model tokens).
+- **Parallel code work gets its own git worktree** so agents never step on each other's checkout: launch the agent with worktree isolation when the Agent tool offers it, or create one yourself (`git worktree add ../<repo>-<unit> -b crew/<unit>`) and put its path in the brief. Merge a unit's branch back only after `crew-verify --cwd <worktree>` passes, then `git worktree remove` it. Read-only agents (`crew-check`) don't need one.
+- Point briefs to the project's context pack `.claude/crew-context.md` so agents don't rediscover the stack; if it is missing, offer `/crew:setup` (a script; it asks before writing).
 
-## 2. Route
+## 2. Route (pick the agent yourself; the user never has to name one)
 | Agent | Model / effort | For |
 |---|---|---|
 | `crew-arch` | Opus / high | design, data-safety, tricky math, first-of-a-kind pipeline, unknown bug (root cause before fix), final review |
-| `crew-dev` | Sonnet / medium | code from a written spec, test first (red, then green) |
+| `crew-dev` | Sonnet / medium | code from a written spec, test first (red, then green); also copy and docs, with the `marketing` playbook and the score loop when it must persuade |
 | `crew-art` | Sonnet / medium | asset pipelines (generation, cutting, conversion, contact sheets) |
 | `crew-run` | Haiku / low | builds/tests + obvious fixes, running scripts, cleanup, regenerating files |
 | `crew-check` | Sonnet / low, read-only | visual or diff QA → two-pass verdict (spec, then quality), ≤ 15 lines; keeps images out of long contexts |
@@ -39,12 +39,14 @@ Pipeline:
 5. One architect review of the combined diff before release.
 
 ## 3. Verify gate (before reporting done)
-A unit is done only when this gate passes; the agent's own "done" does not count.
-1. `crew-run` runs the project's checks for the touched area through quiet-run (type-check/build, targeted tests, lint; the full suite once per batch) and reports each command with its exit code.
+A script decides, not the agent's "done". You (the main session) run it; crew agents are blocked from `crew-verify` and `crew-close`.
+1. `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-verify.mjs <plan.md> <n> [--cwd <worktree>]` runs the brief's `- Check:` lines (none: the detected type-check, lint and tests). Run the full suite once per batch.
 2. If the unit changed visuals or a risky diff, `crew-check` gets the diff path, the brief, the check results and small previews, and returns `Spec: PASS|FAIL` and `Quality: PASS|FAIL` plus at most 5 concrete problems.
 3. Code units also show their test-first evidence: the test that failed before the change and passes after it (or the reason no test fits).
-4. All exit codes 0 and both passes `PASS`: mark the unit done. Otherwise send the failure output back to the owning agent (same model), and apply the escalation rule after 2 failures.
-5. The report to the human lists the evidence: commands, exit codes, verdict. Never "should work".
+4. **Score loop**, for copy, art and other work judged by taste: write no `- Check:` line (a word count or "file exists" proves nothing about quality). A fresh `crew-check` sees only the brief, the rubric and the result, never the maker's reasoning or old scores. Record its line: `crew-verify.mjs <plan.md> <n> --score "name=4, name=5"`. Any score below 4: send the open problems to the same maker. After 3 rounds, show the user the best version and what is still weak.
+5. Failed: send the output back to the owning agent (same model); escalate after 2 failures. Passed: close (section 5). Report commands, exit codes, verdict. Never "should work".
+- After a mistake that could repeat: `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-lesson.mjs "<what went wrong> -> <rule>"` (lessons must be chosen in setup).
+- End the batch report with the output of `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-stats.mjs <plan.md>`.
 
 ## 4. Context discipline (already in each crew agent's standing rules)
 - Noisy commands go through `${CLAUDE_PLUGIN_ROOT}/scripts/quiet-run.sh`.
@@ -55,10 +57,12 @@ A unit is done only when this gate passes; the agent's own "done" does not count
 ## 5. Run sheet, preflight, launch
 The human must see the plan before any agent runs, and each step ticked as it finishes.
 1. Write `plans/<run>/plan.md` with one table: `| # | Phase | Status | Agent | Owns | Depends |`. Status: pending, in-progress, completed, blocked. Reuse an existing plan's table and add the missing columns.
-2. Per unit write `phase-0N-<slug>.md` (≤ 40 lines). **It is the brief**: `- Status: pending`, `- Calls: <planned>`, goal, context pack, decisions made, done-criteria (checks that must pass), forbidden actions (deploy, prod data, secrets, publishing), then `## Steps` with 2-8 `- [ ]` items a non-coder understands.
+2. Per unit write `phase-0N-<slug>.md` (≤ 40 lines). **It is the brief**: `- Status: pending`, `- Calls: <planned>`, goal, context pack, decisions made, done-criteria with one ``- Check: `command` `` line per testable check, forbidden actions (deploy, prod data, secrets, publishing), then `## Steps` with 2-8 `- [ ]` items a non-coder understands.
+   If `.claude/crew-lessons.md` exists, read it once per run and copy only the lines that fit a unit into its brief.
+   Playbooks, only when the work matches: put the absolute path of `${CLAUDE_PLUGIN_ROOT}/skills/go/playbooks/<name>.md` in the brief: `brief` (request too vague to brief; read it yourself), `code` (review comments, closing a branch), `image`, `game`, `marketing`.
 3. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-preflight.mjs <plan.md>`. Fix errors. Show the human the unit table, its estimate and http://localhost:4790. Clean result: launch. Warnings left: ask first.
 4. Launch wave by wave; set the wave `in-progress` in one edit. Description `[U<n>] <name>`. Prompt line 1 `Run: <absolute plan.md path> U<n>`, line 2 the absolute phase-file path to read, then only what is not in that file (worktree path, what others are doing).
-5. After the verify gate: `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-close.mjs <plan.md> <n> --gate "<commands, exit codes, verdict>" --steps all` (or `--blocked "<why>"`), one unit at a time. Without gate evidence the page does not show "verified".
+5. After the verify gate: `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-close.mjs <plan.md> <n> --steps all`, one unit at a time. It needs a fresh pass from `crew-verify`; otherwise `--blocked "<why>"`, or `--unproven "<why>"`, which the page does not show as "verified".
 6. Agents that only check a unit for its gate get no `Run:` line, or they would replace the builder's ticks. Retry or handoff: same `U<n>`, new agent; its prompt lists the steps already finished.
 
 ## 6. Orchestrator habits

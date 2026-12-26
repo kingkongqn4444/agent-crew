@@ -80,6 +80,7 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | H5 | Crop `200x100+10+10` | 200×100 preview (skipped without ImageMagick) |
 | H6 | SessionStart hook | Prints the short routing reminder |
 | H7 | `CREW_HOOK=off` | Prints nothing |
+| H8 | Every `.mjs` in `scripts/`, `hooks/`, `monitor/` | Parses (`node --check`) |
 
 ## Packaging — `tests/plugin-manifest.test.mjs`
 | # | Case | Expected |
@@ -99,6 +100,9 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | P13 | All agents | Waits and polls have a timeout; agents stop their background shells before reporting |
 | P14 | Progress rule | Identical in all 5 agents and in the form the dashboard parses |
 | P15 | `go` skill | Run sheet, preflight before launch, gate recorded with `crew-close`; at most 77 lines |
+| P16 | Guard wiring | `hooks.json` sends Agent to the launch guard and Bash, Read, Edit, Write, Grep to the safety guard |
+| P17 | Test list | Every test file is named in this document |
+| P18 | Both READMEs | Open with the 4 first steps; name both off switches, the known gaps, the `deny` snippet and the credits |
 
 ## Transcript parser, progress and status — `tests/transcript-parse.test.mjs`, `tests/transcript-progress.test.mjs`, `tests/transcript-outcome.test.mjs`, `tests/transcript-status.test.mjs`
 | # | Case and expected result |
@@ -168,8 +172,9 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | R21 | a plan outside the project is rejected and nothing is written |
 | R22 | close changes only the row status, status line, gate line and named steps |
 | R23 | blocked records the reason; a later pass replaces it with the gate and --steps all |
-| R24 | close refuses completed without --gate, unknown units and unknown steps, writing nothing |
+| R24 | close refuses completed without proof, unknown units and unknown steps, writing nothing |
 | R25 | sheet key: closing a unit keeps it, changing the plan does not |
+| R26 | a Check bullet that cannot be read is an ERROR naming the line; fenced ones are not |
 
 ## Run report and agent log — `tests/run-report.test.mjs`, `tests/run-report-findings.test.mjs`
 | # | Case and expected result |
@@ -195,22 +200,33 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | V19 | kill notices come from the notification header, not from quoted report text |
 | V20 | a note shared by consecutive steps is shown once, under the last of them |
 
-## Project setup — `tests/crew-setup.test.mjs`
+## Project setup — `tests/crew-setup.test.mjs`, `tests/crew-detect.test.mjs`
 | # | Case and expected result |
 |---|---|
-| C1 | Node: packageManager field wins; without it or a lockfile the manager is not detected |
-| C2 | Python: pytest only when pyproject names it; manager from the lockfile |
-| C3 | Rust, Go, Flutter and Dart get their default test command |
-| C4 | mixed project: every stack, Makefile targets, and monorepo workspaces with a note |
-| C5 | empty project: everything is "not detected" and the pack still has a rules section |
-| C6 | folders: one level, no dot folders, node_modules or build output; a huge project stays within 60 lines |
-| C7 | hash rule: first run writes a hashed pack, an unchanged rerun leaves it identical |
-| C8 | hash rule: an unedited pack follows the project |
-| C9 | hash rule: an edited pack, or one with no hash line, stays byte-identical and the fresh detection is printed |
-| C10 | secrets: .env and tokens inside script bodies, Makefile recipes or values never reach the output |
-| C11 | symlinks that leave the project are neither read nor written through |
-| C12 | a missing project folder exits 1 with a message |
-| C13 | the setup command runs the script, shows its output and is at most 8 lines |
+| C1 | hash rule: first write makes a hashed pack, an unchanged rerun leaves it identical |
+| C2 | hash rule: an unedited pack follows the project |
+| C3 | hash rule: an edited pack, or one with no hash line, stays byte-identical and the fresh detection is printed |
+| C4 | secrets: .env and tokens inside script bodies, Makefile recipes or values never reach the output |
+| C5 | symlinks that leave the project are neither read nor written through |
+| C6 | preview on an empty project: three items to add with their text, both off switches, nothing written |
+| C7 | write adds only the named items; claude-md brings context with it |
+| C8 | a project with everything: all already there or skipped, every file byte-for-byte the same |
+| C9 | AGENTS.md or .claude/CLAUDE.md alone: no new CLAUDE.md |
+| C10 | git: lessons adds one line to the local exclude file, once, and .gitignore stays as it was |
+| C11 | git: a worktree and a subfolder of a repository both keep lessons out of git status |
+| C12 | a missing folder, an unknown item or an empty list exits 1 and writes nothing |
+| C13 | the setup command previews, asks one question, writes only after a yes and is at most 8 lines |
+| C14 | Node with package-lock.json: npm and its run commands |
+| C15 | Node with pnpm-lock.yaml: pnpm and its run commands |
+| C16 | Node with yarn.lock: yarn and its run commands |
+| C17 | Node with bun.lock: bun and its run commands |
+| C18 | Node with bun.lockb: bun and its run commands |
+| C19 | Node: packageManager field wins; without it or a lockfile the manager is not detected |
+| C20 | Python: pytest only when pyproject names it; manager from the lockfile |
+| C21 | Rust, Go, Flutter and Dart get their default test command |
+| C22 | mixed project: every stack, Makefile targets, and monorepo workspaces with a note |
+| C23 | empty project: everything is "not detected" and the pack still has a rules section |
+| C24 | folders: one level, no dot folders, node_modules or build output; a huge project stays within 60 lines |
 
 ## Simple view — `tests/simple-view.test.mjs`
 | # | Case and expected result |
@@ -219,3 +235,78 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | M2 | only a recorded gate counts as checked |
 | M3 | headline: problems first, then work, and never "all done" without proof |
 | M4 | plan text is escaped |
+
+## Launch guard — `tests/guard-launch.test.mjs`
+| # | Case and expected result |
+|---|---|
+| L1 | a passed check lets the launch through |
+| L2 | a missing, failed or out-of-date check denies with the command to run |
+| L3 | an unknown unit or plan is denied |
+| L4 | prompts that are not a planned unit are ignored |
+| L5 | a Run: line naming a plan.md that does not parse is denied with the format |
+| L6 | a symlinked plan.md is judged where it really is |
+| L7 | broken input and internal errors let the launch through |
+| L8 | the wrapper stays silent when switched off, without Node, or without its guard file |
+| L9 | the wrapper passes only its own calls on, with the input intact and the exit code kept |
+| L10 | hooks.json wires both guards and keeps the SessionStart reminder |
+
+## Safety guard — `tests/guard-safety.test.mjs`
+| # | Case and expected result |
+|---|---|
+| G1 | in a project that holds a .env: searches that would print it, and copies over it |
+| G2 | file tools: secrets and proof files |
+| G3 | a block is a deny that says what was stopped and what to do instead |
+| G4 | unreadable input stops a crew call and nobody else |
+| G5 | broken shell text never hangs the reader |
+| G6 | a proof file in a folder the guard cannot see: blocked, with the way out |
+| G7 | only the words after a wrapper are judged, at any nesting |
+
+## Verify gate, numbers and lessons — `tests/crew-verify.test.mjs`, `tests/crew-verify-owns.test.mjs`, `tests/crew-stats.test.mjs`, `tests/crew-lesson.test.mjs`
+| # | Case and expected result |
+|---|---|
+| Q1 | pass: exit 0, real exit codes in verify.json, close writes the Gate line |
+| Q2 | failure: exit 1 with the failing output and log path, and close refuses |
+| Q3 | too slow: the whole process group is killed and the check fails |
+| Q4 | no command and no score: exit 2, nothing written; detected commands are used when there is no Check line |
+| Q5 | outdated or missing preflight: refused, so a check cannot be swapped |
+| Q6 | files changed after the check: close refuses; other files do not matter |
+| Q7 | fingerprint: glob and file entries count, a link leaving the root is not read |
+| Q8 | outside git the fingerprint is skipped and said; --cwd picks the folder that is checked |
+| Q9 | score: all >= 4 passes, the Gate line says the round, and it cannot replace Check lines |
+| Q10 | --unproven closes without a Gate line; it needs a reason and no --gate |
+| Q11 | plan reader: Check lines are listed and join the sheet key only when present |
+| Q12 | Check lines swapped after a pass: close refuses, even after a new preflight |
+| Q13 | a pipe cannot hide a failure; a pipe closed early is named |
+| Q14 | Owns: spaces and commas in backticks, braces, and [id] folders are hashed |
+| Q15 | Owns: files in a folder git ignores are hashed, node_modules inside it is not |
+| Q16 | Owns entry matching nothing now or in HEAD: exit 2 naming it; a deleting unit still closes |
+| Q17 | subfolder project: the worktree root as --cwd is refused, a committed deletion in a worktree is not |
+| Q18 | a session in a subfolder of the project can preflight, verify and close |
+| Q19 | score: only failed rounds since the last pass count; names may be non-English |
+| Q20 | first-try pass, one retry and never passed give counted numbers |
+| Q21 | a plan argument counts that plan only |
+| Q22 | completed units without a record are not counted, never passed |
+| Q23 | nothing recorded: no data, not a guess |
+| Q24 | a damaged verify.json is an error, not silently dropped |
+| Q25 | the latest record judges a unit: a pass followed by a fail is not passed |
+| Q26 | appends one line; an exact repeat is ignored |
+| Q27 | no lessons file: exit 2 and nothing is created |
+| Q28 | a hand-edited file keeps every byte; a missing final line break is added |
+| Q29 | 160 characters fit, 161 are refused, empty text is a usage error |
+| Q30 | full at 15 lessons: refuses and lists them |
+| Q31 | text that looks like a credential is refused and not echoed |
+| Q32 | a link that leaves the project is refused |
+
+## Playbooks and crew rules — `tests/playbooks.test.mjs`
+| # | Case and expected result |
+|---|---|
+| B1 | there are exactly the five playbooks |
+| B2 | brief playbook: within 40 lines, all parts, a scorable rubric |
+| B3 | code playbook: within 20 lines, all parts, a scorable rubric |
+| B4 | image playbook: within 40 lines, all parts, a scorable rubric |
+| B5 | game playbook: within 40 lines, all parts, a scorable rubric |
+| B6 | marketing playbook: within 40 lines, all parts, a scorable rubric |
+| B7 | the go skill names the playbooks in one line and imports none |
+| B8 | the go skill gates with crew-verify and crew-close, scores untestable work, keeps lessons and numbers |
+| B9 | no agent may publish or read secrets on the say-so of a brief |
+| B10 | crew-check answers a rubric with a score line crew-verify can record |

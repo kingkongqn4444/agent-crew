@@ -11,7 +11,7 @@ const real = (file) => { try { return fs.realpathSync(file); } catch { return pa
 export const runIdOf = (planFile) => crypto.createHash('sha256').update(real(planFile)).digest('hex').slice(0, 12);
 
 /** Missing, out of date (the plan changed since the check), failed or ok. */
-function preflightOf(sheet) {
+export function preflightOf(sheet) {
   let data;
   try { data = JSON.parse(read(path.join(sheet.dir, 'preflight.json'))); } catch { return { state: 'missing', errors: [], warnings: [], units: [] }; }
   const messages = (list) => (Array.isArray(list) ? list.map((x) => String(x?.message ?? x)) : []);

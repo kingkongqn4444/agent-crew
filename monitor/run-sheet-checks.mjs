@@ -1,4 +1,5 @@
 // Pre-launch checks of a run sheet (pure functions over readRunSheet() output).
+import path from 'node:path';
 import { STATUSES } from './run-sheet.mjs';
 
 const MAX_CALLS = 60, MAX_WAVE = 4, MIN_STEPS = 2, MAX_STEPS = 8;
@@ -8,22 +9,29 @@ export const bareAgent = (name) => String(name).replace(/^crew:/, '');
 function parseOwn(raw) {
   const clean = raw.replace(/^(\.\/)+/, '').replace(/(^|\/)\*\*(\/\*)?$/, '').replace(/\/+$/, '').replace(/^\.$/, '');
   const parts = clean.split('/');
-  const at = parts.findIndex((p) => /[*?[{]/.test(p));
+  const at = parts.findIndex((p) => /[*?{]/.test(p)); // "[" is literal: app/[id]
   return { raw, clean, glob: at >= 0, prefix: at >= 0 ? parts.slice(0, at).join('/') : clean };
 }
 
 const within = (parent, child) => parent === '' || child === parent || child.startsWith(parent + '/');
 
 function globRegex(glob) {
-  const body = glob.replace(/\*\*\/|\*\*|\*|\?|\{[^}]*\}|[.+^$()|\\{}]/g, (t) => {
+  const body = glob.replace(/\*\*\/|\*\*|\*|\?|\{[^}]*\}|[.+^$()|\\{}[\]]/g, (t) => {
     if (t === '**/') return '(?:.*/)?';
     if (t === '**') return '.*';
     if (t === '*') return '[^/]*';
     if (t === '?') return '[^/]';
-    return t.length > 1 ? `(?:${t.slice(1, -1).replace(/[.+^$()|\\]/g, '\\$&').replace(/,/g, '|')})` : `\\${t}`;
+    return t.length > 1 ? `(?:${t.slice(1, -1).replace(/[.+^$()|\\[\]]/g, '\\$&').replace(/,/g, '|')})` : `\\${t}`;
   });
   return new RegExp(`^${body}(?:/.*)?$`);
 }
+
+/** Whether an Owns entry covers `file`, and the literal folder a walk for it would start in. */
+export function covers(entry, file) {
+  const own = parseOwn(entry);
+  return own.glob ? globRegex(own.clean).test(file) : within(own.clean, file);
+}
+export const ownBase = (entry) => parseOwn(entry).prefix;
 
 /** 'error' = same path or a parent of it, 'warning' = shared prefix that may not collide, null = apart. */
 function collision(a, b) {
@@ -70,6 +78,9 @@ export function checkRunSheet(sheet, { knownAgents }) {
     for (const d of u.depends) if (!byN.has(d)) add(errors, 'unknown-dependency', one, `${id}: unknown dependency "${d}"`);
     if (u.calls > MAX_CALLS) add(errors, 'calls-high', one, `${id}: Calls ${u.calls} > ${MAX_CALLS}, split the unit`);
     else if (u.file && u.calls == null) add(warnings, 'calls-missing', one, `${id}: no "- Calls:" line`);
+    for (const bad of u.badChecks || []) {
+      add(errors, 'bad-check', one, `${id}: ${path.basename(u.file)} line ${bad.line} is not "- Check: \`one command\`": ${bad.text}`);
+    }
     const agent = bareAgent(u.agent);
     if (!u.owns.length && agent !== 'crew-check') add(errors, 'no-owns', one, `${id}: no Owns paths`);
     if (!knownAgents.has(agent)) add(warnings, 'unknown-agent', one, `${id}: agent "${u.agent || 'none'}" not found (built-in types are not listed)`);

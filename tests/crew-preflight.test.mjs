@@ -27,7 +27,15 @@ function setup({ owns2 = 'src/b/**' } = {}) {
   const cli = (script, ...args) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', script), ...args],
     { cwd: project, env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: '' }, encoding: 'utf8' });
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
-  return { home, project, dir, plan, cli, read };
+  /** Real proof for unit `n`: preflight, then crew-verify running a check that passes. */
+  const prove = (n) => {
+    fs.writeFileSync(path.join(project, 'Makefile'), 'test:\n\t@true\n');
+    for (const [script, ...args] of [['crew-preflight.mjs'], ['crew-verify.mjs', n]]) {
+      const r = cli(script, plan, ...args);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+    }
+  };
+  return { home, project, dir, plan, cli, read, prove };
 }
 
 /** `count` finished agents in one project: the i-th makes i tool calls then answers, 20 000 tokens per turn. */
@@ -83,14 +91,15 @@ test('a plan outside the project is rejected and nothing is written', () => {
 
 test('close changes only the row status, status line, gate line and named steps', () => {
   const s = setup(), plan = s.read('plan.md'), unit = s.read('phase-01-a.md');
-  const r = s.cli('crew-close.mjs', s.plan, '1', '--gate', 'npm test: exit 0', '--steps', '1,3');
+  s.prove('1');
+  const r = s.cli('crew-close.mjs', s.plan, '1', '--steps', '1,3');
   assert.equal(r.status, 0, r.stderr);
   assert.equal(s.read('plan.md'), plan.replace('| pending   |', '| completed   |'));
   assert.equal(s.read('phase-01-a.md'), unit
-    .replace('- Status: pending', '- Status: completed\n- Gate: npm test: exit 0')
+    .replace('- Status: pending', '- Status: completed\n- Gate: make test: exit 0')
     .replace('[ ] one', '[x] one').replace('[ ] three', '[x] three'));
   assert.equal(s.read('phase-02-b.md'), unit);
-  assert.deepEqual(fs.readdirSync(s.dir).sort(), ['phase-01-a.md', 'phase-02-b.md', 'plan.md']);
+  assert.deepEqual(fs.readdirSync(s.dir).sort(), ['phase-01-a.md', 'phase-02-b.md', 'plan.md', 'preflight.json', 'verify.json']);
 });
 
 test('blocked records the reason; a later pass replaces it with the gate and --steps all', () => {
@@ -98,11 +107,12 @@ test('blocked records the reason; a later pass replaces it with the gate and --s
   assert.equal(s.cli('crew-close.mjs', s.plan, '1', '--blocked', 'API down').status, 0);
   assert.equal(s.read('phase-01-a.md'), unit.replace('- Status: pending', '- Status: blocked\n- Blocked: API down'));
   assert.match(s.read('plan.md'), /Order API \| blocked {3}\|/);
-  assert.equal(s.cli('crew-close.mjs', s.plan, '1', '--gate', 'ok: exit 0', '--steps', 'all').status, 0);
-  assert.equal(s.read('phase-01-a.md'), unit.replace('- Status: pending', '- Status: completed\n- Gate: ok: exit 0').replace(/\[ \]/g, '[x]'));
+  s.prove('1');
+  assert.equal(s.cli('crew-close.mjs', s.plan, '1', '--gate', 'ok', '--steps', 'all').status, 0);
+  assert.equal(s.read('phase-01-a.md'), unit.replace('- Status: pending', '- Status: completed\n- Gate: make test: exit 0; ok').replace(/\[ \]/g, '[x]'));
 });
 
-test('close refuses completed without --gate, unknown units and unknown steps, writing nothing', () => {
+test('close refuses completed without proof, unknown units and unknown steps, writing nothing', () => {
   const s = setup(), before = s.read('plan.md') + s.read('phase-01-a.md');
   for (const args of [['1'], ['1', '--gate', '  '], ['9', '--gate', 'x'], ['1', '--gate', 'x', '--steps', '4'], ['1', '--gate', 'x', '--oops']]) {
     const r = s.cli('crew-close.mjs', s.plan, ...args);
@@ -116,8 +126,23 @@ test('sheet key: closing a unit keeps it, changing the plan does not', () => {
   const s = setup();
   const key = () => sheetKey(readRunSheet(s.plan));
   const before = key();
-  assert.equal(s.cli('crew-close.mjs', s.plan, '1', '--gate', 'npm test: exit 0', '--steps', 'all').status, 0);
+  s.prove('1');
+  assert.equal(s.cli('crew-close.mjs', s.plan, '1', '--steps', 'all').status, 0);
   assert.equal(key(), before);
   fs.writeFileSync(s.plan, s.read('plan.md').replace('src/b/**', 'src/c/**'));
   assert.notEqual(key(), before);
+});
+
+test('a Check bullet that cannot be read is an ERROR naming the line; fenced ones are not', () => {
+  const bad = ['- Check: npm test', '  - Check: `a`', '* Check: `a`', '- Check: ``a``', '- Check: \\`a\\`', '- Check: `a` `b`', '- check: `a`', '- **Check:** `a`'];
+  for (const line of bad) {
+    const s = setup();
+    fs.appendFileSync(path.join(s.dir, 'phase-01-a.md'), `\n## Notes\n${line}\n`);
+    const r = s.cli('crew-preflight.mjs', s.plan);
+    assert.equal(r.status, 1, line);
+    assert.match(r.stdout, /ERROR U1: phase-01-a\.md line 14/, line);
+  }
+  const s = setup();
+  fs.appendFileSync(path.join(s.dir, 'phase-01-a.md'), '\n```\n- Check: npm test\n```\n- [ ] Check: the box\n- Check: `grep "a\\.b" x`\n');
+  assert.equal(s.cli('crew-preflight.mjs', s.plan).status, 0);
 });

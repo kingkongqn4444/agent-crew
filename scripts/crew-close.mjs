@@ -1,23 +1,26 @@
 #!/usr/bin/env node
 // Record a unit's result in one call:
-//   crew-close.mjs <plan.md> <n> --gate "npm test: exit 0" [--steps all|1,2]
+//   crew-close.mjs <plan.md> <n> [--gate "reviewer: ok"] [--steps all|1,2]   needs a fresh pass from crew-verify
+//   crew-close.mjs <plan.md> <n> --unproven "why" [--steps 1,2]               closes without a Gate line
 //   crew-close.mjs <plan.md> <n> --blocked "reason" [--steps 1,2]
 // Changes only the unit's table status, the Status/Gate/Blocked lines of its metadata block and the named steps. Exit 2 = nothing written.
 import fs from 'node:fs';
 import path from 'node:path';
-import { STATUSES, metaBlock, parseTable, proseLines, splitCells, stepLines, unitFile } from '../monitor/run-sheet.mjs';
-import { resolvePlan, writeAtomic } from '../monitor/run-sheet-files.mjs';
+import { STATUSES, metaBlock, parseTable, proseLines, readRunSheet, splitCells, stepLines, unitFile } from '../monitor/run-sheet.mjs';
+import { planRoot, resolvePlan, writeAtomic } from '../monitor/run-sheet-files.mjs';
+import { provenGate } from './crew-verify-proof.mjs';
 
 function parseArgs([plan, unit, ...rest]) {
   const opts = {};
   for (let i = 0; i < rest.length; i += 2) {
     const key = rest[i].replace(/^--/, '');
-    if (!['gate', 'steps', 'blocked'].includes(key) || rest[i + 1] === undefined) throw new Error(`bad option: ${rest[i]}`);
+    if (!['gate', 'steps', 'blocked', 'unproven'].includes(key) || rest[i + 1] === undefined) throw new Error(`bad option: ${rest[i]}`);
     opts[key] = rest[i + 1].replace(/\s+/g, ' ').trim();
   }
-  if (!/^U?\d+$/i.test(unit || '')) throw new Error('usage: crew-close.mjs <plan.md> <n> --gate "evidence" | --blocked "reason"');
+  if (!/^U?\d+$/i.test(unit || '')) throw new Error('usage: crew-close.mjs <plan.md> <n> [--gate "note"] | --blocked "reason" | --unproven "why"');
   if (opts.blocked === '') throw new Error('--blocked needs a reason');
-  if (opts.blocked === undefined && !opts.gate) throw new Error('completed needs --gate "<evidence>"');
+  if (opts.unproven === '') throw new Error('--unproven needs a reason');
+  if (opts.unproven && (opts.gate !== undefined || opts.blocked !== undefined)) throw new Error('--unproven goes without --gate and --blocked');
   return { plan, n: Number(unit.replace(/^u/i, '')), ...opts };
 }
 
@@ -44,7 +47,8 @@ function updateUnit(text, { status, gate, blocked, steps }) {
   }
   const block = metaBlock(bare);
   const cr = eol(lines[block ? block.status : 0]);
-  const added = [`- Status: ${status}`, status === 'blocked' ? `- Blocked: ${blocked}` : `- Gate: ${gate}`].map((l) => l + cr);
+  const detail = status === 'blocked' ? `- Blocked: ${blocked}` : gate && `- Gate: ${gate}`;
+  const added = [`- Status: ${status}`, ...(detail ? [detail] : [])].map((l) => l + cr);
   if (!block) lines.splice(insertAt(bare), 0, ...added);
   else {
     const kept = lines.slice(block.from, block.to + 1).flatMap((l, i) => (block.from + i === block.status ? added
@@ -69,16 +73,21 @@ function updatePlan(text, n, status) {
 }
 
 function main(argv) {
-  const { plan, n, gate, blocked, steps } = parseArgs(argv);
+  const { plan, n, gate: note, blocked, unproven, steps } = parseArgs(argv);
   const status = blocked === undefined ? 'completed' : 'blocked';
   const planFile = resolvePlan(plan);
   const table = updatePlan(fs.readFileSync(planFile, 'utf8'), n, status);
   const file = unitFile(path.dirname(planFile), n, table.link);
   if (!file) throw new Error(`unit ${n} has no phase file in the run folder`);
+  let gate;
+  if (status === 'completed' && !unproven) {
+    const sheetUnit = readRunSheet(planFile).units.find((u) => u.n === n);
+    gate = [provenGate(path.dirname(planFile), sheetUnit, planRoot(planFile)), note].filter(Boolean).join('; ');
+  }
   const unit = updateUnit(fs.readFileSync(file, 'utf8'), { status, gate, blocked, steps });
   writeAtomic(file, unit);
   writeAtomic(planFile, table.text); // the row last: it is what says "done"
-  console.log(`U${n} ${status}: ${blocked ?? gate}${steps ? ` (steps ${steps})` : ''}`);
+  console.log(`U${n} ${status}: ${blocked ?? gate ?? `unproven: ${unproven}`}${steps ? ` (steps ${steps})` : ''}`);
 }
 
 try { main(process.argv.slice(2)); } catch (e) {

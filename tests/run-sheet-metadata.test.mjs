@@ -12,6 +12,9 @@ function make(unitText, plan = `${HEAD}| 1 | A | pending |\n`) {
   const dir = tempDir();
   fs.writeFileSync(path.join(dir, 'plan.md'), plan);
   fs.writeFileSync(path.join(dir, 'phase-01-a.md'), unitText);
+  // A passing record as crew-verify writes it outside git.
+  fs.writeFileSync(path.join(dir, 'verify.json'), JSON.stringify({ version: 1, units: { 1: [
+    { at: '', kind: 'checks', ok: true, cwd: dir, fingerprint: null, checks: [{ cmd: 't', exit: 0, ms: 1 }] }] } }));
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   return {
     plan: () => read('plan.md'), unit: () => read('phase-01-a.md'), sheet: () => readRunSheet(path.join(dir, 'plan.md')).units,
@@ -56,15 +59,15 @@ test('close uses the unfenced Status line, its own block only, and the leading c
   const tail = '\n## Done criteria\n- Gate: npm test must exit 0\n## Steps\n';
   const m = make(`${head}- Status: pending\n- Gate: old${tail}- [x] show [ ] box\n- [ ] two [ ] three\n`);
   assert.equal(m.close('--gate', 'ok', '--steps', 'all').status, 0);
-  assert.equal(m.unit(), `${head}- Status: completed\n- Gate: ok${tail}- [x] show [ ] box\n- [x] two [ ] three\n`);
+  assert.equal(m.unit(), `${head}- Status: completed\n- Gate: t: exit 0; ok${tail}- [x] show [ ] box\n- [x] two [ ] three\n`);
 });
 
 test('without a Status line, it goes after the heading, never above the frontmatter', () => {
   const front = '---\r\ntitle: x\r\n# comment\r\n---\r\n';
   const a = make(`${front}# T\r\n## Steps\r\n- [ ] a\r\n`);
   a.close('--gate', 'ok');
-  assert.equal(a.unit(), `${front}# T\r\n- Status: completed\r\n- Gate: ok\r\n## Steps\r\n- [ ] a\r\n`);
+  assert.equal(a.unit(), `${front}# T\r\n- Status: completed\r\n- Gate: t: exit 0; ok\r\n## Steps\r\n- [ ] a\r\n`);
   const b = make('---\ntitle: x\n---\ntext\n');
   b.close('--gate', 'ok');
-  assert.equal(b.unit(), '---\ntitle: x\n---\n- Status: completed\n- Gate: ok\ntext\n');
+  assert.equal(b.unit(), '---\ntitle: x\n---\n- Status: completed\n- Gate: t: exit 0; ok\ntext\n');
 });

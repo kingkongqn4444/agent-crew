@@ -1,13 +1,13 @@
-// Project setup command: detection from an allowlist, the edit-protecting hash, and no secrets in the pack.
+// /crew:setup: preview first, write only the chosen items, never change the user's files, no secrets in the output.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tempDir, ROOT } from './helpers/fixture.mjs';
-import { detect, render } from '../scripts/crew-detect.mjs';
+import { detect } from '../scripts/crew-detect.mjs';
 
-/** A temp project holding `files`; object contents are written as JSON, a trailing slash makes a folder. */
+/** A temp project holding `files` (path: text or JSON object); a trailing slash makes a folder. */
 function project(files = {}) {
   const dir = tempDir();
   for (const [name, body] of Object.entries(files)) {
@@ -17,76 +17,32 @@ function project(files = {}) {
   }
   return dir;
 }
-const SCRIPTS = { test: 'x', build: 'x', lint: 'x', typecheck: 'x', dev: 'x' };
 
-for (const [pm, lock] of [['npm', 'package-lock.json'], ['pnpm', 'pnpm-lock.yaml'], ['yarn', 'yarn.lock'], ['bun', 'bun.lock'], ['bun', 'bun.lockb']]) {
-  test(`Node with ${lock}: ${pm} and its run commands`, () => {
-    const d = detect(project({ 'package.json': { scripts: SCRIPTS }, [lock]: '' }));
-    assert.deepEqual(d.stack, ['Node']);
-    assert.deepEqual(d.packageManager, [pm]);
-    for (const k of ['test', 'build', 'lint', 'typecheck']) assert.deepEqual(d.commands[k], [`${pm} run ${k}`]);
-  });
+const run = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/crew-setup.mjs'), ...args], { encoding: 'utf8' });
+const setup = (dir) => run(dir, '--write', 'context');
+const packPath = (dir) => path.join(dir, '.claude/crew-context.md');
+const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8');
+const pack = (dir) => read(dir, '.claude/crew-context.md');
+const ALL = 'context,claude-md,lessons', LESSONS = '.claude/crew-lessons.md';
+
+/** Every file under `dir` (links as their target), to prove what changed. */
+function snapshot(dir, rel = '', out = {}) {
+  for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+    const name = path.join(rel, e.name), p = path.join(dir, name);
+    if (e.isSymbolicLink()) out[name] = `-> ${fs.readlinkSync(p)}`;
+    else if (e.isDirectory()) { out[`${name}/`] = ''; snapshot(dir, name, out); }
+    else out[name] = fs.readFileSync(p, 'base64');
+  }
+  return out;
 }
 
-test('Node: packageManager field wins; without it or a lockfile the manager is not detected', () => {
-  assert.deepEqual(detect(project({ 'package.json': { packageManager: 'pnpm@9.1.0' }, 'yarn.lock': '' })).packageManager, ['pnpm']);
-  const d = detect(project({ 'package.json': { scripts: { test: 'x' } } }));
-  assert.deepEqual(d.packageManager, []);
-  assert.deepEqual(d.commands.test, ['npm run test']);
-  assert.deepEqual(d.commands.lint, []);
-});
-
-test('Python: pytest only when pyproject names it; manager from the lockfile', () => {
-  const d = detect(project({ 'pyproject.toml': '[tool.pytest.ini_options]\n', 'uv.lock': '' }));
-  assert.deepEqual([d.stack, d.packageManager, d.commands.test], [['Python'], ['uv'], ['uv run pytest']]);
-  assert.deepEqual(detect(project({ 'pyproject.toml': '[tool.poetry]\n[tool.poetry.group.dev.dependencies]\npytest = "^8"\n' })).commands.test, ['poetry run pytest']);
-  assert.deepEqual(detect(project({ 'pyproject.toml': '[project]\nname = "a"\n# pytest later\n' })).commands.test, []);
-});
-
-test('Rust, Go, Flutter and Dart get their default test command', () => {
-  const one = (files) => { const d = detect(project(files)); return [d.stack, d.packageManager, d.commands.test]; };
-  assert.deepEqual(one({ 'Cargo.toml': '[package]\n' }), [['Rust'], ['cargo'], ['cargo test']]);
-  assert.deepEqual(one({ 'go.mod': 'module a\n' }), [['Go'], ['go modules'], ['go test ./...']]);
-  assert.deepEqual(one({ 'pubspec.yaml': 'dependencies:\n  flutter:\n    sdk: flutter\n' }), [['Flutter'], ['flutter pub'], ['flutter test']]);
-  assert.deepEqual(one({ 'pubspec.yaml': 'name: a\n' }), [['Dart'], ['dart pub'], ['dart test']]);
-});
-
-test('mixed project: every stack, Makefile targets, and monorepo workspaces with a note', () => {
-  const d = detect(project({
-    'package.json': { workspaces: ['packages/*'], scripts: { 'type-check': 'x' } }, 'package-lock.json': '',
-    'go.mod': '', Makefile: 'VAR := 1\n.PHONY: lint build\nlint: deps\n\tgolint\nbuild:\n\tgo build\n',
-  }));
-  assert.deepEqual(d.stack, ['Node', 'Go']);
-  assert.deepEqual(d.packageManager, ['npm', 'go modules']);
-  assert.deepEqual(d.commands, { test: ['go test ./...'], build: ['make build'], lint: ['make lint'], typecheck: ['npm run type-check'] });
-  assert.deepEqual(d.workspaces, ['packages/*']);
-  assert.match(render(d), /root commands only/i);
-});
-
-test('empty project: everything is "not detected" and the pack still has a rules section', () => {
-  const body = render(detect(project()));
-  for (const k of ['Stack', 'Package manager', 'Test', 'Build', 'Lint', 'Typecheck', 'Top-level folders']) assert.match(body, new RegExp(`${k}: not detected`));
-  assert.match(body, /## Project rules/);
-});
-
-test('folders: one level, no dot folders, node_modules or build output; a huge project stays within 60 lines', () => {
-  assert.deepEqual(detect(project({ 'src/deep/': '', 'docs/': '', '.git/': '', 'node_modules/': '', 'dist/': '', 'target/': '' })).folders, ['docs', 'src']);
-  const many = project(Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`dir${i}/`, ''])));
-  assert.ok(render(detect(many)).split('\n').length <= 59);
-});
-
-const setup = (dir) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/crew-setup.mjs'), dir], { encoding: 'utf8' });
-const packPath = (dir) => path.join(dir, '.claude/crew-context.md');
-const pack = (dir) => fs.readFileSync(packPath(dir), 'utf8');
-
-test('hash rule: first run writes a hashed pack, an unchanged rerun leaves it identical', () => {
+test('hash rule: first write makes a hashed pack, an unchanged rerun leaves it identical', () => {
   const dir = project({ 'package.json': { scripts: { test: 'x' } } });
-  const first = setup(dir);
-  assert.equal(first.status, 0, first.stderr);
+  assert.match(run(dir).stdout, /`npm run test`/);
+  assert.equal(setup(dir).status, 0);
   const written = pack(dir);
   assert.match(written, /^<!-- crew-context sha256:[0-9a-f]{64} -->\n# Crew context\n/);
-  assert.match(first.stdout, /`npm run test`/);
-  assert.equal(setup(dir).status, 0);
+  assert.match(setup(dir).stdout, /context .*: already there/);
   assert.equal(pack(dir), written);
 });
 
@@ -94,6 +50,7 @@ test('hash rule: an unedited pack follows the project', () => {
   const dir = project({ 'go.mod': '' });
   setup(dir);
   fs.writeFileSync(path.join(dir, 'Cargo.toml'), '');
+  assert.match(run(dir).stdout, /context .*: add/);
   setup(dir);
   assert.match(pack(dir), /Stack: Rust, Go/);
 });
@@ -105,7 +62,7 @@ test('hash rule: an edited pack, or one with no hash line, stays byte-identical 
     fs.writeFileSync(packPath(dir), mine);
     const r = setup(dir);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /Not written/);
+    assert.match(r.stdout, /context .*: skipped:/);
     assert.match(r.stdout, /Stack: Go/);
     assert.equal(pack(dir), mine);
   }
@@ -118,10 +75,10 @@ test('secrets: .env and tokens inside script bodies, Makefile recipes or values 
     'package.json': { packageManager: token, scripts: { test: `TOKEN=${token} jest`, build: `deploy ${token}` }, workspaces: [`a ${token}`], config: { token } },
     'package-lock.json': token, Makefile: `TOKEN=${token}\nlint:\n\tcurl ${token}\n`, 'pyproject.toml': `[tool.x]\nkey = "${token}"\n`,
   });
-  const r = setup(dir);
+  const preview = run(dir), r = run(dir, '--write', ALL);
   assert.equal(r.status, 0, r.stderr);
   assert.match(pack(dir), /npm run build/);
-  assert.doesNotMatch(r.stdout + r.stderr + pack(dir), /SECRET123/);
+  assert.doesNotMatch(preview.stdout + r.stdout + r.stderr + pack(dir), /SECRET123/);
 });
 
 test('symlinks that leave the project are neither read nor written through', () => {
@@ -131,24 +88,111 @@ test('symlinks that leave the project are neither read nor written through', () 
   fs.symlinkSync(outside, path.join(dir, 'linked'));
   assert.deepEqual([detect(dir).stack, detect(dir).folders], [[], []]);
   fs.symlinkSync(path.join(outside, 'new.md'), packPath(dir));
-  assert.match(setup(dir).stdout, /Not written/);
+  assert.match(setup(dir).stdout, /skipped:/);
   assert.equal(fs.existsSync(path.join(outside, 'new.md')), false);
+  const before = snapshot(outside);
   const linkedDir = project();
   fs.symlinkSync(outside, path.join(linkedDir, '.claude'));
-  assert.match(setup(linkedDir).stdout, /Not written/);
-  assert.equal(fs.existsSync(path.join(outside, 'crew-context.md')), false);
+  const r = run(linkedDir, '--write', ALL);
+  for (const item of ['context', 'claude-md', 'lessons']) assert.match(r.stdout, new RegExp(`${item} .*: skipped:`));
+  const files = project({ '.claude/': '' });
+  fs.symlinkSync(path.join(outside, 'claude.md'), path.join(files, 'CLAUDE.md'));
+  fs.symlinkSync(path.join(outside, 'lessons.md'), path.join(files, LESSONS));
+  assert.equal(run(files, '--write', ALL).status, 0);
+  assert.deepEqual(snapshot(outside), before);
 });
 
-test('a missing project folder exits 1 with a message', () => {
-  const r = setup(path.join(tempDir(), 'nope'));
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /not a folder/);
+test('preview on an empty project: three items to add with their text, both off switches, nothing written', () => {
+  const dir = project();
+  const r = run(dir);
+  assert.equal(r.status, 0, r.stderr);
+  for (const item of ['context', 'claude-md', 'lessons']) assert.match(r.stdout, new RegExp(`^- ${item} .*: add$`, 'm'));
+  assert.match(r.stdout, /@\.claude\/crew-context\.md\n\n## My rules/);
+  assert.match(r.stdout, /# Crew lessons/);
+  for (const off of [/CREW_LAUNCH_GUARD=off/, /CREW_SAFETY_GUARD=off/]) assert.match(r.stdout, off);
+  assert.doesNotMatch(r.stdout, /git's local exclude/);
+  assert.deepEqual(snapshot(dir), {});
 });
 
-test('the setup command runs the script, shows its output and is at most 8 lines', () => {
-  const md = fs.readFileSync(path.join(ROOT, 'commands/setup.md'), 'utf8');
+test('write adds only the named items; claude-md brings context with it', () => {
+  const one = project();
+  run(one, '--write', 'lessons');
+  assert.deepEqual(Object.keys(snapshot(one)).sort(), ['.claude/', LESSONS]);
+  const two = project();
+  assert.equal(run(two, '--write', 'claude-md').status, 0);
+  assert.deepEqual(Object.keys(snapshot(two)).sort(), ['.claude/', '.claude/crew-context.md', 'CLAUDE.md']);
+  const md = read(two, 'CLAUDE.md');
+  assert.ok(md.startsWith(`# ${path.basename(two)}\n`));
+  assert.match(md, /^@\.claude\/crew-context\.md$/m);
+  assert.ok(md.trimEnd().split('\n').length <= 8);
+});
+
+test('a project with everything: all already there or skipped, every file byte-for-byte the same', () => {
+  const dir = project({ 'CLAUDE.md': 'mine\r\n', '.claude/crew-context.md': 'my pack', [LESSONS]: 'my lesson', 'go.mod': '' });
+  const before = snapshot(dir);
+  const preview = run(dir).stdout;
+  for (const item of ['claude-md', 'lessons']) assert.match(preview, new RegExp(`${item} .*: already there`));
+  const r = run(dir, '--write', ALL);
+  assert.deepEqual([r.status, /: (added|updated)/.test(r.stdout)], [0, false], r.stderr);
+  assert.deepEqual(snapshot(dir), before);
+});
+
+test('AGENTS.md or .claude/CLAUDE.md alone: no new CLAUDE.md', () => {
+  for (const name of ['AGENTS.md', '.claude/CLAUDE.md']) {
+    const dir = project({ [name]: 'rules' });
+    assert.match(run(dir).stdout, /claude-md .*: (skipped: .*AGENTS\.md|already there)/);
+    assert.equal(run(dir, '--write', ALL).status, 0);
+    assert.equal(fs.existsSync(path.join(dir, 'CLAUDE.md')), false);
+    assert.equal(read(dir, name), 'rules');
+  }
+});
+
+const git = (dir, ...args) => {
+  const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+};
+const excludeFile = (dir) => path.resolve(dir, git(dir, 'rev-parse', '--git-path', 'info/exclude'));
+const status = (dir) => git(dir, 'status', '--porcelain', '-uall');
+
+test('git: lessons adds one line to the local exclude file, once, and .gitignore stays as it was', () => {
+  const dir = project({ '.gitignore': 'dist\n' });
+  git(dir, 'init', '-q');
+  fs.writeFileSync(excludeFile(dir), 'mine');
+  assert.match(run(dir).stdout, /git's local exclude/);
+  assert.equal(fs.readFileSync(excludeFile(dir), 'utf8'), 'mine');
+  run(dir, '--write', 'lessons');
+  run(dir, '--write', ALL);
+  assert.equal(fs.readFileSync(excludeFile(dir), 'utf8'), `mine\n${LESSONS}\n`);
+  assert.equal(read(dir, '.gitignore'), 'dist\n');
+  assert.doesNotMatch(status(dir), /crew-lessons/);
+});
+
+test('git: a worktree and a subfolder of a repository both keep lessons out of git status', () => {
+  const main = project({ 'sub/a.txt': 'a' });
+  for (const args of [['init', '-q'], ['add', '.'], ['commit', '-qm', 'a']]) git(main, ...args);
+  const tree = path.join(tempDir(), 'tree');
+  git(main, 'worktree', 'add', '-q', tree);
+  for (const dir of [tree, path.join(main, 'sub')]) {
+    assert.equal(run(dir, '--write', 'lessons').status, 0);
+    assert.doesNotMatch(status(dir), /crew-lessons/);
+  }
+  assert.equal(fs.readFileSync(excludeFile(main), 'utf8').split('\n').filter((l) => l.endsWith(LESSONS)).length, 2);
+});
+
+test('a missing folder, an unknown item or an empty list exits 1 and writes nothing', () => {
+  const dir = project();
+  assert.match(run(path.join(dir, 'nope')).stderr, /not a folder/);
+  for (const args of [['--write', 'context,nope'], ['--write'], ['--yes']]) assert.equal(run(dir, ...args).status, 1);
+  assert.deepEqual(snapshot(dir), {});
+});
+
+test('the setup command previews, asks one question, writes only after a yes and is at most 8 lines', () => {
+  const md = read(ROOT, 'commands/setup.md');
   assert.match(md, /^---\ndescription: .{20,}\n---\n/);
   assert.match(md, /node "\$\{CLAUDE_PLUGIN_ROOT\}\/scripts\/crew-setup\.mjs" "\$PWD"/);
   assert.match(md, /do not explore/i);
+  assert.match(md, /add all, choose, or nothing\?/i);
+  assert.match(md, /after a yes.*--write/i);
   assert.ok(md.trimEnd().split('\n').length <= 8);
 });

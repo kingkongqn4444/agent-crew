@@ -12,10 +12,19 @@ Plugin Claude Code giúp chạy nhiều agent nền **rẻ** mà không mất ch
 
 ---
 
+## Mới dùng? 4 bước
+1. **Cài đặt**: gõ `/plugin marketplace add kingkongqn4444/agent-crew`, rồi `/plugin install crew@agent-crew`, sau đó mở lại Claude Code.
+2. **Thiết lập project**: gõ `/crew:setup`. Nó xem qua project, cho bạn thấy sẽ thêm gì, và chỉ ghi khi bạn đồng ý.
+3. **Giao việc**: gõ `/crew:go` rồi nói bạn muốn gì bằng lời thường, ví dụ `/crew:go thêm form liên hệ, có test`. Bạn thấy danh sách việc và ước tính token trước.
+4. **Theo dõi**: gõ `/crew:watch`. "Đã kiểm chứng" nghĩa là script đã chạy các bước kiểm tra của việc đó và đều qua (việc cần gu như bài viết, ảnh thì do agent thứ hai chấm điểm), không phải chỉ là agent nói "xong".
+
+---
+
 ## Mục lục
 - [Vì sao tiết kiệm token](#vì-sao-tiết-kiệm-token)
 - [Có gì bên trong](#có-gì-bên-trong)
 - [Cài đặt](#cài-đặt)
+- [Lớp bảo vệ](#lớp-bảo-vệ)
 - [Cách dùng](#cách-dùng)
 - [Trang theo dõi](#trang-theo-dõi)
 - [Script tiết kiệm token](#script-tiết-kiệm-token)
@@ -23,6 +32,7 @@ Plugin Claude Code giúp chạy nhiều agent nền **rẻ** mà không mất ch
 - [Quyền riêng tư](#quyền-riêng-tư)
 - [Xử lý sự cố](#xử-lý-sự-cố)
 - [Kiểm thử](#kiểm-thử)
+- [Ghi công](#ghi-công)
 
 ---
 
@@ -57,12 +67,24 @@ Agent nào cũng có sẵn luật: lệnh ồn chạy qua `quiet-run.sh`, ảnh 
 1. **Chia việc**: mỗi agent một kết quả, ≤ 60 lần gọi tool; việc độc lập chạy song song (tối đa 4, mỗi agent giữ file riêng, **mỗi agent viết code có git worktree riêng**, chỉ gộp lại khi đã qua bước kiểm tra).
 2. **Giao việc**: chọn agent rẻ nhất làm được (bảng trên).
 3. **Báo cáo trước khi chạy**: kế hoạch được ghi ra `plans/<lần chạy>/plan.md`, mỗi việc có đề bài ngắn gồm 2 đến 8 bước. Một script kiểm tra trước: thiếu bước, quá 60 lần gọi tool, hai việc chạy song song cùng sửa một file, quá 4 agent một lúc. Script cũng ước tính token từ lịch sử agent của chính bạn, luôn kèm số mẫu. Đạt thì chạy luôn, có cảnh báo thì hỏi trước.
-4. **Bước kiểm tra**: chỉ tính xong khi `crew-run` cho thấy kiểm tra đều qua (kèm exit code), việc code có bằng chứng test đỏ rồi xanh, và với thay đổi giao diện hoặc diff rủi ro thì `crew-check` qua cả hai lớp soát. Agent tự nói "xong" không tính; bằng chứng đạt được ghi lại bằng `crew-close.mjs`.
+4. **Bước kiểm tra**: script `crew-verify.mjs` tự chạy các lệnh kiểm tra ghi trong đề bài và lưu exit code vào `verify.json`. `crew-close.mjs` không cho đánh dấu "xong" nếu chưa có lần đạt mới nhất, kể cả khi file của việc đó bị sửa sau lúc kiểm tra. Việc không lệnh nào kiểm được (bài viết, thiết kế) thì `crew-check` chấm điểm, tối đa 3 vòng. Đạt chỉ chứng minh đúng những gì lệnh kiểm tra có kiểm.
 5. **Chỉ nâng model khi thất bại**: Haiku hỏng 2 lần thì chuyển Sonnet; Sonnet hỏng 2 lần thì chuyển `crew-arch`.
-6. **Báo một lần** mỗi đợt, kèm lệnh, exit code và kết luận soát.
+6. **Báo một lần** mỗi đợt, kèm lệnh, exit code, kết luận soát và vài con số chất lượng (`crew-stats.mjs`: bao nhiêu việc đạt ngay lần kiểm đầu, tốn bao nhiêu token cho mỗi việc đạt).
+
+Có 5 **playbook** ngắn (làm rõ đề bài, code, ảnh, game, marketing), chỉ việc nào đúng loại mới đọc.
 
 ### Thiết lập project (`/crew:setup`)
-Một script tự nhận ra stack, trình quản lý gói, lệnh test/build/lint/typecheck và các thư mục chính, rồi ghi vào `.claude/crew-context.md`. Đề bài trỏ tới file này nên agent không tốn bước dò lại project. Phần dò không dùng token của model. Script chỉ đọc một danh sách file cấu hình cố định, không đọc `.env` hay nội dung script. Bạn có thể thêm luật riêng ở cuối file: đã sửa thì setup không bao giờ ghi đè.
+Một script tự nhận ra stack, trình quản lý gói, lệnh test/build/lint/typecheck và các thư mục chính. Nó chỉ đọc một danh sách file cấu hình cố định, không đọc `.env` hay nội dung script, và không tốn token của model.
+
+**Hỏi trước rồi mới ghi** (khác bản 1.4 là ghi ngay). Bạn xem trước, rồi chọn thêm tất cả, một phần hoặc không thêm gì:
+
+| Mục | File | Là gì |
+|---|---|---|
+| `context` | `.claude/crew-context.md` | Thông tin project cho agent đọc, khỏi phải dò lại |
+| `claude-md` | `CLAUDE.md` | File khởi đầu, chỉ tạo khi bạn chưa có |
+| `lessons` | `.claude/crew-lessons.md` | Ghi chú ngắn về lỗi không nên lặp lại, tối đa 15 |
+
+File bạn đã có thì giữ nguyên; ngoại lệ duy nhất là file context do setup tạo mà bạn chưa sửa, setup có thể cập nhật nó. File bài học chỉ nằm trên máy bạn: nó được thêm vào file exclude cục bộ của git (`.git/info/exclude`), không đụng `.gitignore`.
 
 ### Hook SessionStart
 In 4 dòng nhắc luật giao việc lúc mở phiên, `/clear` và sau compact. Tắt bằng `CREW_HOOK=off`.
@@ -85,6 +107,35 @@ claude plugin update crew@agent-crew
 Rồi mở lại Claude Code.
 
 **Yêu cầu:** Claude Code có hỗ trợ plugin; Node.js 18+ cho trang theo dõi; ImageMagick (`magick`) không bắt buộc, trên macOS sẽ dùng `sips` (không cắt được ảnh).
+
+## Lớp bảo vệ
+Cài plugin là có sẵn 2 hook. Muốn tắt cái nào thì đặt biến trước khi mở Claude Code, ví dụ `CREW_SAFETY_GUARD=off claude`.
+
+| Lớp | Chặn gì | Cách tắt |
+|---|---|---|
+| Chặn lúc khởi chạy | Chạy một việc trong kế hoạch (prompt bắt đầu bằng `Run: … plan.md U<n>`) khi kế hoạch chưa được kiểm tra, kiểm tra bị lỗi, hoặc đã sửa sau đó. Thông báo kèm luôn lệnh cần chạy. | `CREW_LAUNCH_GUARD=off` |
+| Chặn thao tác nguy hiểm | **Chỉ với agent của crew**: đọc file bí mật (`.env`, khóa), push hoặc publish, xóa cả thư mục ngoài project, lệnh git làm mất việc đang làm, `DROP`/`TRUNCATE`, và tự ghi bằng chứng "đã đạt" cho mình | `CREW_SAFETY_GUARD=off` |
+
+Phiên Claude của chính bạn không bao giờ bị lớp thứ hai chặn: khi bạn yêu cầu push hay deploy, phiên chính sẽ làm.
+
+### Giới hạn của lớp chặn thao tác nguy hiểm
+Nó chặn được **nhầm lẫn, không chặn được kẻ cố ý phá**. Nó chỉ đọc câu lệnh, nên không thấy được:
+- script tự đọc `.env`;
+- bên trong một script hay target của `make` làm gì (`deploy.sh`, `make deploy` chỉ bị chặn nhờ cái tên);
+- lệnh gửi qua `ssh` hoặc `docker exec`;
+- câu SQL nằm trong file `.sql`;
+- việc xóa file của `rsync --delete`;
+- công cụ ngoài Bash, Read, Edit, Write, Grep (ví dụ công cụ MCP).
+
+File trong thư mục tạm (ngoài project) không bị coi là bí mật. **Máy không có Node thì không có lớp bảo vệ nào.** Muốn cô lập thật sự, hãy dùng sandbox và luật phân quyền của Claude Code. Bạn có thể thêm đoạn này vào `.claude/settings.json` (nó áp dụng cả cho phiên của bạn, và không ngăn được script tự đọc file):
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/*.pem)", "Read(./**/*.key)"]
+  }
+}
+```
 
 ## Cách dùng
 | Gõ | Làm gì |
@@ -154,6 +205,8 @@ Log và ảnh xem trước nằm ở `$AGENT_CREW_TMP` (mặc định `$TMPDIR/a
 | Biến | Tác dụng |
 |---|---|
 | `CREW_HOOK=off` | Tắt hook nhắc luật |
+| `CREW_LAUNCH_GUARD=off` | Tắt [lớp chặn lúc khởi chạy](#lớp-bảo-vệ) |
+| `CREW_SAFETY_GUARD=off` | Tắt [lớp chặn thao tác nguy hiểm](#lớp-bảo-vệ) |
 | `AGENT_CREW_TMP` | Thư mục log của `quiet-run.sh` và ảnh của `peek-image.sh` |
 | `AGENT_CREW_PROJECT` | Thư mục project mà trang theo dõi coi là "project này" |
 
@@ -167,10 +220,20 @@ Trang theo dõi chỉ đọc transcript cục bộ của Claude Code (`~/.claude
 - **Giới hạn tài khoản hiện "?"**: không tìm thấy file cache, trang hiện tỷ lệ theo phiên thay thế.
 
 ## Kiểm thử
-Bộ test 170 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
+Bộ test 248 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
 ```bash
 npm test
 ```
-Bao gồm luật cảnh báo lãng phí, đọc transcript, server chạy thật đầu-cuối (trên `HOME` giả, không đụng phiên thật), cả hai ngôn ngữ của trang, 2 script, hook, cấu trúc plugin và luật của từng vai (test trước, nguyên nhân gốc, soát hai lớp, worktree). Danh sách từng ca: [docs/test-cases.md](docs/test-cases.md). CI chạy trên Ubuntu (Node 18, 20, 22) và macOS mỗi lần push.
+Bao gồm luật cảnh báo lãng phí, đọc transcript, server chạy thật đầu-cuối (trên `HOME` giả, không đụng phiên thật), cả hai ngôn ngữ của trang, các script, 2 lớp bảo vệ, bước kiểm tra, setup, playbook, hook, cấu trúc plugin và luật của từng vai (test trước, nguyên nhân gốc, soát hai lớp, worktree). Danh sách từng ca: [docs/test-cases.md](docs/test-cases.md). CI chạy trên Ubuntu (Node 18, 20, 22) và macOS mỗi lần push.
+
+## Ghi công
+Chỉ lấy ý tưởng từ các dự án dưới đây rồi viết lại theo cách của mình, không chép mã hay văn bản.
+
+| Nguồn | Tác giả | Giấy phép |
+|---|---|---|
+| [superpowers](https://github.com/obra/superpowers) | Jesse Vincent | MIT |
+| ECC (prompt-optimizer của YannJY02) | Affaan Mustafa | MIT |
+| Skill `ai-artist` và `copywriting` của ClaudeKit | ClaudeKit | MIT, theo khai báo ở đầu file |
+| Skill `pixelfx` của ClaudeKit (phương pháp của Hugo Duprez) | ClaudeKit | MIT, theo khai báo ở đầu file |
 
 Giấy phép: MIT
