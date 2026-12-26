@@ -24,9 +24,11 @@ You ask Claude Code for something big. Several agents run for half an hour, you 
 
 No extra account and no npm packages: you need Claude Code and Node.js 18+. The dashboard runs on your machine and sends nothing anywhere.
 
-![Simple view: one line per task, what is happening now, what needs attention (sample data)](docs/dashboard-simple.png)
+**What `/crew:watch` looks like while a job runs:**
 
-<sub>The live page, with sample data. English and Vietnamese.</sub>
+![Demo of /crew:watch: the plan appears, two agents tick off their steps, and each task ends as done and checked (sample data)](docs/dashboard.gif)
+
+<sub>The real page, playing a short sample job. English and Vietnamese.</sub>
 
 ## First time? 4 steps
 1. **Install**: type the two commands above in Claude Code, then restart it.
@@ -63,7 +65,6 @@ If crew helps you, a ⭐ on GitHub helps others find it. Something confusing or 
 - [Privacy](#privacy)
 - [Troubleshooting](#troubleshooting)
 - [Tests](#tests)
-- [Credits](#credits)
 
 ---
 
@@ -209,9 +210,13 @@ Open the dashboard:
 ## The dashboard
 `/crew:watch` starts a small Node server bound to **127.0.0.1:4790** and opens it. It refreshes every 3 seconds and covers every Claude Code project on the machine.
 
+When something is stuck, it is the first thing you see:
+
+![Simple view: one line per task, what is happening now, what needs attention (sample data)](docs/dashboard-simple.png)
+
 **Two views** (switch in the header, remembered in the browser; `?view=simple` or `?view=full` also works)
 - **Simple** (default): one column. A sentence says where the job stands, then one line per task. Running and stuck tasks are open; click any other to see its steps, or *See what the agent did* for the log.
-- **Details**: everything below, for tokens, timelines and several sessions at once. [Video of an older version](docs/dashboard.mp4).
+- **Details**: everything below, for tokens, timelines and several sessions at once.
 
 **Header**
 - Health light: green "All systems normal", amber when an agent stopped midway, red when the server is unreachable.
@@ -309,16 +314,6 @@ The plugin ships a test suite (294 cases) on Node's built-in runner, with no dep
 npm test
 ```
 It covers waste-warning rules, transcript parsing, the dashboard server end to end (on a fake `HOME`, never your real sessions), both dashboard languages, the scripts, both guards, the verify gate, setup, the playbooks, the hooks, the plugin packaging and the role rules (test first, root cause, two-pass review, worktrees). Every case is listed in [docs/test-cases.md](docs/test-cases.md). CI runs it on Ubuntu (Node 18, 20, 22) and macOS on every push.
-
-## Credits
-Ideas were taken from these projects and rewritten in our own words; no code or text is copied.
-
-| Source | Author | License |
-|---|---|---|
-| [superpowers](https://github.com/obra/superpowers) | Jesse Vincent | MIT |
-| ECC (prompt-optimizer by YannJY02) | Affaan Mustafa | MIT |
-| ClaudeKit skills `ai-artist` and `copywriting` | ClaudeKit | MIT, as declared in their headers |
-| ClaudeKit skill `pixelfx` (method by Hugo Duprez) | ClaudeKit | MIT, as declared in its header |
 
 License: MIT
 

@@ -24,9 +24,11 @@ Bạn giao cho Claude Code một việc lớn. Mấy agent chạy nửa tiếng,
 
 Không cần thêm tài khoản hay gói npm nào, chỉ cần Claude Code và Node.js 18+. Trang theo dõi chạy trên máy bạn và không gửi gì ra ngoài.
 
-![Chế độ đơn giản: mỗi việc một dòng, đang làm gì, chỗ nào cần xem (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
+**Gõ `/crew:watch` thì thấy thế này khi agent đang chạy:**
 
-<sub>Trang theo dõi trực tiếp, dữ liệu mẫu. Có tiếng Việt và tiếng Anh.</sub>
+![Demo /crew:watch: kế hoạch hiện ra, hai agent tick từng bước, mỗi việc kết thúc ở trạng thái xong, đã kiểm tra (dữ liệu mẫu)](docs/dashboard-vi.gif)
+
+<sub>Trang thật, chạy một việc mẫu ngắn. Có tiếng Việt và tiếng Anh.</sub>
 
 ## Mới dùng? 4 bước
 1. **Cài đặt**: gõ hai lệnh ở trên trong Claude Code, rồi mở lại Claude Code.
@@ -63,7 +65,6 @@ Nếu crew giúp được bạn, một ⭐ trên GitHub sẽ giúp người khá
 - [Quyền riêng tư](#quyền-riêng-tư)
 - [Xử lý sự cố](#xử-lý-sự-cố)
 - [Kiểm thử](#kiểm-thử)
-- [Ghi công](#ghi-công)
 
 ---
 
@@ -196,9 +197,13 @@ Ví dụ: `/crew:go làm trang thanh toán theo docs/payment-plan.md, có test`
 ## Trang theo dõi
 `/crew:watch` chạy một server Node nhỏ ở **127.0.0.1:4790** và mở trang. Trang tự cập nhật mỗi 3 giây, xem được mọi project Claude Code trên máy.
 
+Có việc bị kẹt thì bạn thấy ngay trên đầu trang:
+
+![Chế độ đơn giản: mỗi việc một dòng, đang làm gì, chỗ nào cần xem (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
+
 Trang có hai chế độ, chuyển ở đầu trang (trình duyệt nhớ lựa chọn, hoặc dùng `?view=simple` / `?view=full`):
 - **Đơn giản** (mặc định): một cột. Một câu cho biết công việc đang tới đâu, bên dưới mỗi việc một dòng. Việc đang chạy hoặc đang kẹt được mở sẵn; bấm vào việc khác để xem các bước, hoặc bấm *Xem agent đã làm gì* để đọc nhật ký.
-- **Chi tiết**: toàn bộ phần dưới đây, dành cho ai cần xem token, dòng thời gian và nhiều phiên cùng lúc. [Video bản cũ](docs/dashboard.mp4).
+- **Chi tiết**: toàn bộ phần dưới đây, dành cho ai cần xem token, dòng thời gian và nhiều phiên cùng lúc.
 
 - **Đầu trang**: đèn trạng thái (xanh: ổn định, vàng: có agent dừng giữa chừng, đỏ: mất kết nối server); nút **EN / VI** (trình duyệt nhớ lựa chọn, hoặc dùng `?lang=vi`; mặc định tiếng Anh); khung giờ 3, 6 hoặc 24 giờ.
 - **Cột trái**: lọc theo trạng thái (tất cả, đang chạy, im lặng, đã dừng, đã xong, có cảnh báo); **danh sách crew** là các phiên Claude chính nhóm theo project, chỉ hiện phiên có gọi agent hoặc đang làm. Bấm một phiên để cả trang chỉ hiện phiên đó.
@@ -267,15 +272,5 @@ Bộ test 294 ca chạy bằng test runner có sẵn của Node, không cần c�
 npm test
 ```
 Bao gồm luật cảnh báo lãng phí, đọc transcript, server chạy thật đầu-cuối (trên `HOME` giả, không đụng phiên thật), cả hai ngôn ngữ của trang, các script, 2 lớp bảo vệ, bước kiểm tra, setup, playbook, hook, cấu trúc plugin và luật của từng vai (test trước, nguyên nhân gốc, soát hai lớp, worktree). Danh sách từng ca: [docs/test-cases.md](docs/test-cases.md). CI chạy trên Ubuntu (Node 18, 20, 22) và macOS mỗi lần push.
-
-## Ghi công
-Chỉ lấy ý tưởng từ các dự án dưới đây rồi viết lại theo cách của mình, không chép mã hay văn bản.
-
-| Nguồn | Tác giả | Giấy phép |
-|---|---|---|
-| [superpowers](https://github.com/obra/superpowers) | Jesse Vincent | MIT |
-| ECC (prompt-optimizer của YannJY02) | Affaan Mustafa | MIT |
-| Skill `ai-artist` và `copywriting` của ClaudeKit | ClaudeKit | MIT, theo khai báo ở đầu file |
-| Skill `pixelfx` của ClaudeKit (phương pháp của Hugo Duprez) | ClaudeKit | MIT, theo khai báo ở đầu file |
 
 Giấy phép: MIT
