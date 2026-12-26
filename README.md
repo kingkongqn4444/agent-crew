@@ -1,22 +1,53 @@
-# crew: a cheap, fast multi-agent crew for Claude Code
+# crew: background agents that prove their work
 
 **English** | [Tiếng Việt](README.vi.md)
 
 [![test](https://github.com/kingkongqn4444/agent-crew/actions/workflows/test.yml/badge.svg)](https://github.com/kingkongqn4444/agent-crew/actions/workflows/test.yml)
 
-A Claude Code plugin for running many background agents **cheaply**, without losing quality or speed. It ships five role agents with their model and effort already set, an orchestration skill with a verify gate, two token-saving scripts, a reminder hook that survives compaction, and a live local dashboard in English and Vietnamese.
+You ask Claude Code for something big. Several agents run for half an hour, you can't tell what they are doing, one of them says "done", and the tests are red.
+
+**crew** is a free Claude Code plugin that fixes this. You say what you want in plain words. crew splits it into small tasks, gives each one to the cheapest model that fits, shows every step live in your browser, and calls a task "verified" only after its checks have passed.
+
+```
+/plugin marketplace add kingkongqn4444/agent-crew
+/plugin install crew@agent-crew
+```
+
+| | |
+|---|---|
+| ✅ **"Verified" means checked** | A script runs each task's tests and keeps the exit codes. No fresh pass, no "verified": a task closed without proof is marked as unproven. Copy and art, which no test can judge, are scored by a second agent. |
+| 👀 **You can follow along** | See the plan before any agent starts, with a token estimate once crew has past runs to go on. Then watch the steps get ticked, in everyday words, with problems at the top. |
+| 💸 **Expensive models only where they matter** | Haiku runs builds, Sonnet writes code, Opus designs and does the final review. You never have to pick an agent. |
+| 🧠 **It learns your project** | Turn on `lessons` in setup: a failed check then has to leave a one-line lesson, or a reason why there is none. The next similar task finds the lesson in its brief. [How it works](#it-learns-from-your-project) |
+| 🛡️ **Guards against accidents** | crew agents are stopped from opening `.env`, pushing, publishing or deleting outside your project. It stops mistakes, not attackers: [limits](#limits-of-the-safety-guard). |
+| 🎯 **More than code** | Short playbooks for code, images, games, marketing copy and unclear requests. Only a task that matches reads one. |
+
+No extra account and no npm packages: you need Claude Code and Node.js 18+. The dashboard runs on your machine and sends nothing anywhere.
 
 ![Simple view: one line per task, what is happening now, what needs attention (sample data)](docs/dashboard-simple.png)
 
-<sub>Sample data · English by default, click **VI** in the header for Vietnamese.</sub>
-
----
+<sub>The live page, with sample data. English and Vietnamese.</sub>
 
 ## First time? 4 steps
-1. **Install**: type `/plugin marketplace add kingkongqn4444/agent-crew`, then `/plugin install crew@agent-crew`, then restart Claude Code.
-2. **Set up your project**: type `/crew:setup`. It looks around, shows what it would add, and writes only after you say yes.
-3. **Ask for the work**: type `/crew:go` and say what you want in plain words, for example `/crew:go add a contact form, with tests`. You see the list of tasks and a token estimate first.
-4. **Watch**: type `/crew:watch`. "Verified" means a script ran the task's checks and they passed (work judged by taste, such as copy or art, is scored by a second agent), not that an agent said "done".
+1. **Install**: type the two commands above in Claude Code, then restart it.
+2. **Set up your project**: type `/crew:setup`. It looks around, shows what it would add, and writes only after you say yes. Pick `lessons` to turn learning on.
+3. **Ask for the work**: type `/crew:go` and say what you want in plain words, for example `/crew:go add a contact form, with tests`. You see the list of tasks first. A plan without warnings then starts by itself; otherwise it asks you.
+4. **Watch**: type `/crew:watch`.
+
+## What happens when a task fails
+From a real trial run in a small test project:
+1. An agent finished its task. The script ran the project's release check: it failed, so the task stayed open.
+2. The agent fixed it, the check passed, and a lesson about the cause was saved.
+3. A later task of the same kind got that lesson in its brief and passed its checks the first time.
+
+## Is it for you?
+**Yes**, if you give Claude Code jobs with several parts (a feature with tests, a batch of images, a page with its copy) and want to see what you are paying for.
+
+**Not needed** for a quick question or a one-file fix: plain Claude Code is simpler there.
+
+**How much will it save?** We have no before-and-after benchmark, so we won't quote a percentage. What we measured is [where the tokens go](#why-it-saves-tokens), and the dashboard shows the numbers for your own agents.
+
+If crew helps you, a ⭐ on GitHub helps others find it. Something confusing or broken? [Open an issue](https://github.com/kingkongqn4444/agent-crew/issues).
 
 ---
 
@@ -70,7 +101,7 @@ How to run a job with the crew:
 1. **Split**: one deliverable per agent, ≤ 60 tool calls; independent units in parallel (max 4 at once, each owning distinct files, **each code agent in its own git worktree**, merged back only after its gate passes); one short context pack (`/crew:setup`) instead of long docs.
 2. **Route**: send each unit to the cheapest agent that fits (table above).
 3. **Report before launch**: the plan is written as a run sheet (`plans/<run>/plan.md` plus one short brief per unit, each with 2 to 8 steps). A preflight script checks it: missing steps, more than 60 planned calls, two parallel units owning the same file, more than 4 at once. It also estimates tokens from your own past agents, always with the sample size. Clean result: launch. Warnings: it asks you first.
-4. **Verify gate**: a script, `crew-verify.mjs`, runs the check commands written in the task's brief and saves the exit codes to `verify.json`. `crew-close.mjs` refuses "completed" without a fresh pass, also when the task's files changed after the check. Work no command can test (text, design) is scored by `crew-check` instead, at most 3 rounds. A pass only proves what the check tests.
+4. **Verify gate**: a script, `crew-verify.mjs`, runs the check commands written in the task's brief and saves the exit codes to `verify.json`. `crew-close.mjs` refuses "completed" without a fresh pass (unless the task is openly marked unproven), also when the task's files changed after the check. Work no command can test (text, design) is scored by `crew-check` instead, at most 3 rounds. A pass only proves what the check tests.
 5. **Escalate only on failure**: 2 failures on Haiku move the unit to Sonnet; 2 on Sonnet move it to `crew-arch`.
 6. **Report once** per finished batch, listing commands, exit codes and verdicts, plus a few quality numbers (`crew-stats.mjs`: how many tasks passed on the first check, tokens per passed task).
 
@@ -85,9 +116,20 @@ A script detects your stack, package manager, test/build/lint/typecheck commands
 |---|---|---|
 | `context` | `.claude/crew-context.md` | Facts the agents read, so they don't rediscover the project |
 | `claude-md` | `CLAUDE.md` | A starter file, only if you have none |
-| `lessons` | `.claude/crew-lessons.md` | Short notes on mistakes not to repeat, at most 15 |
+| `lessons` | `.claude/crew-lessons.md` | Turns learning on (next section) |
 
-A file you already have is left as it is; the one exception is a context file setup made and you never edited, which it can refresh. Lessons stay on your machine: the file is added to git's local exclude file (`.git/info/exclude`), not to `.gitignore`.
+A file you already have is left as it is; the one exception is a context file setup made and you never edited, which it can refresh. What crew learns is kept in two files on your machine, added to git's local exclude file (`.git/info/exclude`), not to `.gitignore`.
+
+### It learns from your project
+Choose `lessons` in `/crew:setup` and crew gets to know this project as you use it:
+1. **It remembers results.** Each finished task is saved by a script: which agent, what kind of work, passed at once or after a retry, which check failed.
+2. **It writes a lesson after a failure.** A task that failed a check or got stuck cannot be closed without one line on what went wrong and what to do next time (or a reason why there is nothing to learn).
+3. **It hands lessons to the right task.** The next plan check puts at most 5 matching lessons into each brief, so image lessons go to image tasks. Those lines sit in the task files under `plans/` while a task is open and are removed when it is completed; mind this if you commit `plans/`.
+4. **It suggests changes, you decide.** After 5 tasks of one kind by the same agent it may suggest another agent, a project rule for a check that keeps failing, or merging old lessons. Run `/crew:setup` again to see them. Nothing changes without your yes.
+
+What it does not do: change its own skills or guards, share anything between projects, or learn from text it reads on web pages or in files. It learns only from recorded results and your corrections, so a new project starts with nothing. The lessons are written by the model; read them now and then.
+
+To see or edit them, open `.claude/crew-lessons.md` (at most 40 lines). To stop learning, delete that file; delete `.claude/crew-history.jsonl` to forget the results too.
 
 ### SessionStart hook
 Prints a 4-line routing reminder on startup, `/clear` and compaction, so the crew rules survive a compacted context. Turn it off with `CREW_HOOK=off`.
@@ -111,7 +153,7 @@ Then restart Claude Code.
 
 **Requirements**
 - Claude Code with plugin support.
-- Node.js 18+ for the dashboard.
+- Node.js 18+ for the scripts, the guards and the dashboard.
 - Optional: ImageMagick (`magick`) for `peek-image.sh`. On macOS, `sips` is used when ImageMagick is missing (no cropping).
 
 ## Guards
@@ -176,6 +218,9 @@ Open the dashboard:
 - **EN / VI** language switch (remembered in the browser; `?lang=en` or `?lang=vi` also works). English is the default.
 - Time window: 3, 6 or 24 hours.
 
+<details>
+<summary><b>Everything on the Details page</b></summary>
+
 **Left column**
 - Status filters: All, Running, Quiet, Stopped, Finished, With warnings, each with a count.
 - **Crews**: main Claude sessions grouped by project. Only sessions that called agents, or that are working right now, are listed. Click one to scope the whole page to it.
@@ -196,6 +241,8 @@ Open the dashboard:
 - **Token waste warnings**: agents that went past 100K context without a handoff, ran over 60 steps, pulled 3+ oversized tool results or 2+ full-size images, ranked by tokens re-read, plus the most common habit to fix in the next brief.
 - **What each agent did**: one line per agent with its status, latest message and duration. Click a line for the full log.
 - **Technical numbers** (folded): token warnings, agent timeline, tokens written per model, context of running agents.
+
+</details>
 
 **What the numbers mean**
 - *Step states* come from the agent and the verify gate, never from guesswork:
@@ -257,7 +304,7 @@ The dashboard only reads Claude Code's own local transcripts (`~/.claude/project
 - **Account limits show "?"**: no usage cache was found. The per-session share of local usage is shown instead.
 
 ## Tests
-The plugin ships a test suite (248 cases) on Node's built-in runner, with no dependencies:
+The plugin ships a test suite (294 cases) on Node's built-in runner, with no dependencies:
 ```bash
 npm test
 ```

@@ -160,21 +160,23 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | R9 | globs that share a prefix but may not collide are a warning |
 | R10 | more than 4 units in one wave is an error |
 | R11 | code units need Owns; crew-check is exempt; unknown agents warn |
-| R12 | a Gate or Blocked line outside the metadata block is not evidence |
-| R13 | the phase table needs # and Status; an escaped pipe stays inside its cell |
-| R14 | close keeps an escaped pipe and changes only the status cell |
-| R15 | close refuses an unknown status cell and writes nothing; an empty one is filled |
-| R16 | close uses the unfenced Status line, its own block only, and the leading checkbox |
-| R17 | without a Status line, it goes after the heading, never above the frontmatter |
-| R18 | clean sheet: exit 0, short report, "no data", preflight.json carries the sheet key |
-| R19 | overlapping parallel units: exit 1, names both units and the path |
-| R20 | estimate is a median with n and scope: this project from 5 agents, else all projects |
-| R21 | a plan outside the project is rejected and nothing is written |
-| R22 | close changes only the row status, status line, gate line and named steps |
-| R23 | blocked records the reason; a later pass replaces it with the gate and --steps all |
-| R24 | close refuses completed without proof, unknown units and unknown steps, writing nothing |
-| R25 | sheet key: closing a unit keeps it, changing the plan does not |
-| R26 | a Check bullet that cannot be read is an ERROR naming the line; fenced ones are not |
+| R12 | a wrong Kind value is a warning that lists the kinds; none, or a valid one, is not |
+| R13 | a Gate or Blocked line outside the metadata block is not evidence |
+| R14 | the phase table needs # and Status; an escaped pipe stays inside its cell |
+| R15 | close keeps an escaped pipe and changes only the status cell |
+| R16 | close refuses an unknown status cell and writes nothing; an empty one is filled |
+| R17 | close uses the unfenced Status line, its own block only, and the leading checkbox |
+| R18 | without a Status line, it goes after the heading, never above the frontmatter |
+| R19 | kind of work: the Kind line, else the playbook named, else other |
+| R20 | clean sheet: exit 0, short report, "no data", preflight.json carries the sheet key |
+| R21 | overlapping parallel units: exit 1, names both units and the path |
+| R22 | estimate is a median with n and scope: this project from 5 agents, else all projects |
+| R23 | a plan outside the project is rejected and nothing is written |
+| R24 | close changes only the row status, status line, gate line and named steps |
+| R25 | blocked records the reason; a later pass replaces it with the gate and --steps all |
+| R26 | close refuses completed without proof, unknown units and unknown steps, writing nothing |
+| R27 | sheet key: closing a unit keeps it, changing the plan does not |
+| R28 | a Check bullet that cannot be read is an ERROR naming the line; fenced ones are not |
 
 ## Run report and agent log — `tests/run-report.test.mjs`, `tests/run-report-findings.test.mjs`
 | # | Case and expected result |
@@ -216,17 +218,16 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | C11 | git: a worktree and a subfolder of a repository both keep lessons out of git status |
 | C12 | a missing folder, an unknown item or an empty list exits 1 and writes nothing |
 | C13 | the setup command previews, asks one question, writes only after a yes and is at most 8 lines |
-| C14 | Node with package-lock.json: npm and its run commands |
-| C15 | Node with pnpm-lock.yaml: pnpm and its run commands |
-| C16 | Node with yarn.lock: yarn and its run commands |
-| C17 | Node with bun.lock: bun and its run commands |
-| C18 | Node with bun.lockb: bun and its run commands |
-| C19 | Node: packageManager field wins; without it or a lockfile the manager is not detected |
-| C20 | Python: pytest only when pyproject names it; manager from the lockfile |
-| C21 | Rust, Go, Flutter and Dart get their default test command |
-| C22 | mixed project: every stack, Makefile targets, and monorepo workspaces with a note |
-| C23 | empty project: everything is "not detected" and the pack still has a rules section |
-| C24 | folders: one level, no dot folders, node_modules or build output; a huge project stays within 60 lines |
+| C14 | lessons in the preview means learning on, and says where it is saved |
+| C15 | run again: shows what crew learned and which stack lines changed, writing nothing |
+| C16 | the setup command records each answer under Project rules in the agreed format |
+| C17 | the setup text says open task briefs under plans/ carry lessons |
+| C18 | Node: packageManager field wins; without it or a lockfile the manager is not detected |
+| C19 | Python: pytest only when pyproject names it; manager from the lockfile |
+| C20 | Rust, Go, Flutter and Dart get their default test command |
+| C21 | mixed project: every stack, Makefile targets, and monorepo workspaces with a note |
+| C22 | empty project: everything is "not detected" and the pack still has a rules section |
+| C23 | folders: one level, no dot folders, node_modules or build output; a huge project stays within 60 lines |
 
 ## Simple view — `tests/simple-view.test.mjs`
 | # | Case and expected result |
@@ -276,26 +277,30 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | Q10 | --unproven closes without a Gate line; it needs a reason and no --gate |
 | Q11 | plan reader: Check lines are listed and join the sheet key only when present |
 | Q12 | Check lines swapped after a pass: close refuses, even after a new preflight |
-| Q13 | a pipe cannot hide a failure; a pipe closed early is named |
-| Q14 | Owns: spaces and commas in backticks, braces, and [id] folders are hashed |
-| Q15 | Owns: files in a folder git ignores are hashed, node_modules inside it is not |
-| Q16 | Owns entry matching nothing now or in HEAD: exit 2 naming it; a deleting unit still closes |
-| Q17 | subfolder project: the worktree root as --cwd is refused, a committed deletion in a worktree is not |
-| Q18 | a session in a subfolder of the project can preflight, verify and close |
-| Q19 | score: only failed rounds since the last pass count; names may be non-English |
-| Q20 | first-try pass, one retry and never passed give counted numbers |
-| Q21 | a plan argument counts that plan only |
-| Q22 | completed units without a record are not counted, never passed |
-| Q23 | nothing recorded: no data, not a guess |
-| Q24 | a damaged verify.json is an error, not silently dropped |
-| Q25 | the latest record judges a unit: a pass followed by a fail is not passed |
-| Q26 | appends one line; an exact repeat is ignored |
-| Q27 | no lessons file: exit 2 and nothing is created |
-| Q28 | a hand-edited file keeps every byte; a missing final line break is added |
-| Q29 | 160 characters fit, 161 are refused, empty text is a usage error |
-| Q30 | full at 15 lessons: refuses and lists them |
-| Q31 | text that looks like a credential is refused and not echoed |
-| Q32 | a link that leaves the project is refused |
+| Q13 | the record names the agent of the plan table |
+| Q14 | marketing, image and design without a Check line need a score, not the project commands |
+| Q15 | a pipe cannot hide a failure; a pipe closed early is named |
+| Q16 | Owns: spaces and commas in backticks, braces, and [id] folders are hashed |
+| Q17 | Owns: files in a folder git ignores are hashed, node_modules inside it is not |
+| Q18 | Owns entry matching nothing now or in HEAD: exit 2 naming it; a deleting unit still closes |
+| Q19 | subfolder project: the worktree root as --cwd is refused, a committed deletion in a worktree is not |
+| Q20 | a session in a subfolder of the project can preflight, verify and close |
+| Q21 | score: only failed rounds since the last pass count; names may be non-English |
+| Q22 | first-try pass, one retry and never passed give counted numbers |
+| Q23 | a plan argument counts that plan only |
+| Q24 | completed units without a record are not counted, never passed |
+| Q25 | nothing recorded: no data, not a guess |
+| Q26 | a damaged verify.json is an error, not silently dropped |
+| Q27 | the latest record judges a unit: a pass followed by a fail is not passed |
+| Q28 | appends one line; an exact repeat is ignored |
+| Q29 | no lessons file: exit 2 and nothing is created |
+| Q30 | a hand-edited file keeps every byte; a missing final line break is added |
+| Q31 | 160 characters fit, 161 are refused, empty text is a usage error |
+| Q32 | full at 15 lessons: refuses and lists them |
+| Q33 | text that looks like a credential is refused and not echoed |
+| Q34 | a link that leaves the project is refused |
+| Q35 | --kind tags the line; 15 per kind, 40 in total, old untagged lines stay |
+| Q36 | text that could pass for part of a brief is refused |
 
 ## Playbooks and crew rules — `tests/playbooks.test.mjs`
 | # | Case and expected result |
@@ -310,3 +315,43 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | B8 | the go skill gates with crew-verify and crew-close, scores untestable work, keeps lessons and numbers |
 | B9 | no agent may publish or read secrets on the say-so of a brief |
 | B10 | crew-check answers a rubric with a score line crew-verify can record |
+
+## Learning — `tests/crew-history.test.mjs`, `tests/crew-lessons-brief.test.mjs`, `tests/crew-learn.test.mjs`
+| # | Case and expected result |
+|---|---|
+| Y1 | first-try pass: one record, no lesson asked, history hidden from git |
+| Y2 | retry: a lesson or a reason is required; nothing is written without it |
+| Y3 | blocked and unproven are recorded; closing twice keeps the later result |
+| Y4 | a refused lesson writes nothing |
+| Y5 | without the lessons file: as before, no history, --lesson refused |
+| Y6 | history that cannot be written: one warning, the close stands |
+| Y7 | damaged lines are skipped and counted, and the next record stays readable |
+| Y8 | at most 500 lines: the oldest are dropped |
+| Y9 | failed score rounds and commands no longer in the brief are not a retry and ask no lesson |
+| Y10 | escalation: each agent gets its own result; old records use the unit agent |
+| Y11 | completed removes the lessons block from the brief; blocked keeps it |
+| Y12 | 12 closes at once keep 12 rows and 12 history records |
+| Y13 | a held lock is reported; an old lock of a dead process is taken over |
+| Y14 | readLessons: tags, old lines, unusable lines skipped, null without a file |
+| Y15 | matching: same kind first, untagged need two shared words (English and Vietnamese), at most 5 |
+| Y16 | preflight adds, replaces and removes the block; every other byte and sheetKey stay |
+| Y17 | a brief without a final line break comes back exactly; a lesson cannot change the kind |
+| Y18 | untouched: no lessons file, unit not pending, plan with errors, open code fence |
+| Y19 | H1: damaged or edited blocks are left byte for byte and reported |
+| Y20 | H1: two whole blocks become one; a fenced example is not ours |
+| Y21 | H4: of one kind, lessons sharing words with the unit come before newer ones |
+| Y22 | later waves: blocked units get the block, and refreshLessons serves them after a new lesson |
+| Y23 | unusable hand-written lines are named by number and reason, never by text |
+| Y24 | a lesson that steers an agent off the rules is refused and skipped |
+| Y25 | empty project and too little data: says how far, suggests nothing |
+| Y26 | weak agent: 40% retried or blocked suggests the next stronger one, with and without the crew: prefix |
+| Y27 | strong agent: crew-arch all first-time on code, never on design |
+| Y28 | unproven is left out of the rates and said; the same plan and unit counts once |
+| Y29 | a command that failed in 3 units is named; one in 2 is not |
+| Y30 | lessons: near-duplicates, and a kind with 20 first-time passes since |
+| Y31 | answered suggestions do not come back; spaces and case in the lines do not matter |
+| Y32 | command line: --kind narrows, at most 12 lines, nothing is written |
+| Y33 | a block without a failed check is left out of the rates and said |
+| Y34 | escalation: the earlier agent is blamed, not the one that passed |
+| Y35 | only the newest 20 results of an agent and kind are judged |
+| Y36 | after an accepted routing line: quiet until the named agent has 5 new results and is itself too weak |

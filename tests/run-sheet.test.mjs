@@ -105,3 +105,9 @@ test('code units need Owns; crew-check is exempt; unknown agents warn', () => {
   assert.deepEqual(check([row(1, { owns: '-', agent: 'crew:crew-check' })]).errors, []);
   assert.deepEqual(codes(check([row(1, { agent: 'nobody' })]).warnings), ['unknown-agent']);
 });
+
+test('a wrong Kind value is a warning that lists the kinds; none, or a valid one, is not', () => {
+  const warned = (line) => check([row(1)], { 1: unit().replace('- Owner: crew-dev\n', `- Owner: crew-dev\n${line}`) }).warnings.filter((w) => w.code === 'bad-kind');
+  assert.match(warned('- Kind: frontend\n')[0].message, /U1: .*frontend.*code, test, docs, design, image, game, marketing, ops/);
+  for (const line of ['', '- Kind: Code\n', '- Kind: other\n']) assert.deepEqual(warned(line), [], line);
+});

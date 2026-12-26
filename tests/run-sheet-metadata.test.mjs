@@ -71,3 +71,11 @@ test('without a Status line, it goes after the heading, never above the frontmat
   b.close('--gate', 'ok');
   assert.equal(b.unit(), '---\ntitle: x\n---\n- Status: completed\n- Gate: t: exit 0; ok\ntext\n');
 });
+
+test('kind of work: the Kind line, else the playbook named, else other', () => {
+  const kind = (text) => make(text).sheet()[0].kind;
+  assert.equal(kind('- Status: pending\n- Kind: Image\nPlaybook: /x/playbooks/game.md\n'), 'image');
+  assert.equal(kind('- Status: pending\nPlaybook: `/x/playbooks/marketing.md`\n'), 'marketing');
+  assert.equal(kind('- Status: pending\n- Kind: banana\n'), 'other');
+  assert.equal(kind('- Status: pending\n'), 'other');
+});

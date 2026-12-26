@@ -14,6 +14,7 @@ import { addRecord, scoreRounds, unitRecords } from './crew-verify-proof.mjs';
 
 const TIMEOUT_MS = Number(process.env.AGENT_CREW_CHECK_TIMEOUT_MS) || 10 * 60 * 1000;
 const MAX_LINES = 12, MAX_ROUNDS = 3, PASS_SCORE = 4;
+const SCORE_ONLY = ['marketing', 'image', 'design']; // a project's tests say nothing about these
 const running = new Set();
 
 /** Kill a check and everything it started (it leads its own process group). */
@@ -92,6 +93,9 @@ function report(head, results, notes) {
 }
 
 async function runChecks(sheet, unit, cwd) {
+  if (!unit.checks.length && SCORE_ONLY.includes(unit.kind)) {
+    throw new Error(`no check for U${unit.n}: ${unit.kind} work is judged with --score "name=1..5, ...", or add a "- Check:" line`);
+  }
   const commands = unit.checks.length ? unit.checks
     : ['typecheck', 'lint', 'test'].flatMap((kind) => detect(cwd).commands[kind]);
   if (!commands.length) throw new Error(`no check for U${unit.n}: add a "- Check: \`command\`" line to its brief, or judge it with --score`);
@@ -120,7 +124,7 @@ async function main(argv) {
     throw new Error(`U${n} Owns matches no file in ${cwd}, now or in git: ${missing.join(', ')} (fix the entry, or point --cwd at the project folder)`);
   }
   const before = fingerprint(cwd, unit.owns);
-  const record = { at: new Date().toISOString(), kind: 'checks', ok: false, cwd, fingerprint: before, checks: [] };
+  const record = { at: new Date().toISOString(), kind: 'checks', agent: unit.agent || null, ok: false, cwd, fingerprint: before, checks: [] };
   const notes = before === null ? ['note: not a git folder, so later file changes are not detected'] : [];
   let results = [];
   if (score !== undefined) {

@@ -180,3 +180,20 @@ test('Check lines swapped after a pass: close refuses, even after a new prefligh
   assert.equal(c.status, 2);
   assert.match(c.stderr, /Check lines changed/);
 });
+
+test('the record names the agent of the plan table', () => {
+  const s = setup({ checks: ['true'] });
+  assert.equal(s.verify().status, 0);
+  assert.equal(s.records()[0].agent, 'crew-dev');
+});
+
+test('marketing, image and design without a Check line need a score, not the project commands', () => {
+  for (const kind of ['marketing', 'image', 'design', 'docs']) {
+    const s = setup({ files: { Makefile: 'test:\n\t@true\n' } });
+    s.write('plans/r1/phase-01-a.md', s.read('phase-01-a.md').replace('- Calls: 5\n', `- Calls: 5\n- Kind: ${kind}\n`));
+    s.cli('crew-preflight.mjs', []);
+    const r = s.verify();
+    assert.equal(r.status, kind === 'docs' ? 0 : 2, kind + r.stderr);
+    if (kind !== 'docs') { assert.match(r.stderr, /--score/); assert.equal(s.verify(['--score', 'fit=5']).status, 0); }
+  }
+});

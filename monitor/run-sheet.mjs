@@ -85,6 +85,15 @@ function checkLines(lines) {
   return { checks, badChecks };
 }
 
+export const KINDS = ['code', 'test', 'docs', 'design', 'image', 'game', 'marketing', 'ops'];
+/** Kind of work: the brief's Kind line, else the playbook it names, else "other". What crew learns is grouped by it. */
+function kindOf(named, lines) {
+  const kind = named?.trim().toLowerCase() || lines.join('\n').match(/playbooks\/(\w+)\.md/)?.[1];
+  return KINDS.includes(kind) ? kind : 'other';
+}
+/** A Kind line that names no kind (it counts as "other"), else null. */
+const wrongKind = (named) => (named && ![...KINDS, 'other'].includes(named.toLowerCase()) ? named : null);
+
 function readUnit(dir, cols, { n, values }) {
   const cell = (name) => values[cols[name]] ?? '';
   const file = unitFile(dir, n, cell('link'));
@@ -100,6 +109,7 @@ function readUnit(dir, cols, { n, values }) {
     n, name: cell('phase') || values[2], status: cell('status'), file,
     agent: cell('agent').replace(/^-$/, '') || field('Owner') || '',
     owns: list(cell('owns')), depends, calls: calls ? Number(calls) : null, ...checkLines(lines), gate: meta('Gate'), blocked: meta('Blocked'),
+    kind: kindOf(field('Kind'), lines), badKind: wrongKind(field('Kind')),
     steps: stepLines(lines).map((i) => ({ text: lines[i].replace(/^\s*[-*] \[.\] /, '').trim(), done: /\[[xX]\]/.test(lines[i]) })),
   };
 }

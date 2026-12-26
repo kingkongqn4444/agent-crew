@@ -2,6 +2,7 @@
 description: Look at this project, show what crew would add, and write it only after you say yes
 ---
 1. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/crew-setup.mjs" "$PWD"`. It only looks. Do not explore the repository.
-2. Show the result in the user's language, in everyday words: what would be added, what is left alone and why, the file text, and how to turn the guards off.
-3. Ask one question: "Add all, choose, or nothing?" If no item says `add`, say so and stop.
+2. Show the result in the user's language, in everyday words: what would be added, what is left alone and why, the file text, and how to turn the guards off. If lessons is offered, say plainly: the lessons file stays on this machine, but matching lessons are copied into the briefs of open tasks under `plans/` (git can pick those up) until the task is completed.
+3. Ask one question: "Add all, choose, or nothing?" If no item says `add`, say so and go to step 5.
 4. Only after a yes, run it again with `--write <names>` (comma separated: context, claude-md, lessons), report the result, and say their own rules go in the new files.
+5. If the output has "What crew learned here", ask yes or no for each suggestion and add each answer as one line at the end of "## Project rules" in `.claude/crew-context.md` (if missing, first run `--write context`). Routing: yes `- Routing: <kind> -> <agent>`, no `- Routing: <kind> stays <agent>` (the current one); replace an older Routing line of the same kind. Split into smaller tasks: `- Routing: <kind> stays <agent>`, plus the rule in words on yes. Command: yes a rule naming it in backticks, no `- No rule for` and the command in backticks. Lessons: on yes edit `.claude/crew-lessons.md` as agreed; yes or no, for each lesson still there add `- Keep lesson: <its text>`, or `- Keep lessons: <kind>` for a whole kind. If it also shows "Changed since the context pack was written", show those lines and ask before editing the pack to match.

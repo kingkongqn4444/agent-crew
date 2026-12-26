@@ -196,3 +196,36 @@ test('the setup command previews, asks one question, writes only after a yes and
   assert.match(md, /after a yes.*--write/i);
   assert.ok(md.trimEnd().split('\n').length <= 8);
 });
+
+test('lessons in the preview means learning on, and says where it is saved', () => {
+  const r = run(project());
+  assert.match(r.stdout, /Learning is on.*\.claude\/crew-lessons\.md and \.claude\/crew-history\.jsonl on this machine only/);
+  assert.doesNotMatch(r.stdout, /What crew learned here/);
+});
+
+test('run again: shows what crew learned and which stack lines changed, writing nothing', () => {
+  const dir = project({ 'go.mod': '' });
+  run(dir, '--write', ALL);
+  fs.writeFileSync(packPath(dir), `${pack(dir)}- Use tabs.\n`);
+  fs.writeFileSync(path.join(dir, 'Cargo.toml'), '');
+  const before = snapshot(dir);
+  const out = run(dir).stdout;
+  assert.match(out, /What crew learned here:\n- not enough data yet \(0 of 5\)/);
+  assert.match(out, /- Stack: Go -> - Stack: Rust, Go/);
+  assert.doesNotMatch(out, /Lint: .* -> /);
+  assert.deepEqual(snapshot(dir), before);
+});
+
+test('the setup command records each answer under Project rules in the agreed format', () => {
+  const md = read(ROOT, 'commands/setup.md');
+  for (const part of ['What crew learned here', 'yes or no', '## Project rules', '- Routing: <kind> -> <agent>', '- Routing: <kind> stays <agent>', '- No rule for', '- Keep lesson:', '- Keep lessons: <kind>']) {
+    assert.ok(md.includes(part), part);
+  }
+});
+
+test('the setup text says open task briefs under plans/ carry lessons', () => {
+  const dir = project({});
+  assert.match(run(dir).stdout, /copied into the briefs of open tasks under plans\//);
+  run(dir, '--write', 'lessons');
+  assert.match(fs.readFileSync(path.join(dir, LESSONS), 'utf8'), /briefs of open tasks under plans\//);
+});

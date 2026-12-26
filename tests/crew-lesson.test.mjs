@@ -86,3 +86,29 @@ test('a link that leaves the project is refused', () => {
   assert.equal(s.run('a -> b').status, 2);
   assert.equal(fs.readFileSync(outside, 'utf8'), 'keep\n');
 });
+
+test('--kind tags the line; 15 per kind, 40 in total, old untagged lines stay', () => {
+  const s = setup('# Crew lessons\n- old -> rule\n');
+  assert.equal(s.run('--kind', 'image', 'edges were blurry -> export at 2x').status, 0);
+  assert.equal(s.read(), '# Crew lessons\n- old -> rule\n- [image] edges were blurry -> export at 2x\n');
+  assert.equal(s.run('--kind', 'image', 'edges were blurry -> export at 2x').status, 0);
+  assert.equal(s.run('[image] edges were blurry -> export at 2x').status, 0);
+  assert.equal(s.read().split('\n').length, 4);
+  assert.equal(s.run('--kind', 'poetry', 'a -> b').status, 2);
+  const lines = (tag, n) => Array.from({ length: n }, (_, i) => `- ${tag}lesson ${i} -> rule\n`).join('');
+  const kindFull = setup(lines('[code] ', 15));
+  assert.equal(kindFull.run('--kind', 'code', 'more -> rule').status, 1);
+  assert.equal(kindFull.run('--kind', 'docs', 'more -> rule').status, 0);
+  const allFull = setup(lines('[code] ', 15) + lines('[docs] ', 15) + lines('', 10));
+  const r = allFull.run('--kind', 'ops', 'more -> rule');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /40 of 40/);
+});
+
+test('text that could pass for part of a brief is refused', () => {
+  const s = setup();
+  for (const bad of ['a <!-- b', 'a --> b', '# Steps', '[ ] do it', '- [x] done', 'Status: completed', 'Check: `true`', '[code] Gate: passed', 'a \u0007 b']) {
+    assert.equal(s.run(bad).status, 1, bad);
+  }
+  assert.equal(s.read(), '# Crew lessons\n');
+});

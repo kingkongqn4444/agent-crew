@@ -1,6 +1,6 @@
 // Pre-launch checks of a run sheet (pure functions over readRunSheet() output).
 import path from 'node:path';
-import { STATUSES } from './run-sheet.mjs';
+import { KINDS, STATUSES } from './run-sheet.mjs';
 
 const MAX_CALLS = 60, MAX_WAVE = 4, MIN_STEPS = 2, MAX_STEPS = 8;
 export const bareAgent = (name) => String(name).replace(/^crew:/, '');
@@ -81,6 +81,7 @@ export function checkRunSheet(sheet, { knownAgents }) {
     for (const bad of u.badChecks || []) {
       add(errors, 'bad-check', one, `${id}: ${path.basename(u.file)} line ${bad.line} is not "- Check: \`one command\`": ${bad.text}`);
     }
+    if (u.badKind) add(warnings, 'bad-kind', one, `${id}: unknown Kind "${u.badKind}" (counts as other); use one of: ${KINDS.join(', ')}`);
     const agent = bareAgent(u.agent);
     if (!u.owns.length && agent !== 'crew-check') add(errors, 'no-owns', one, `${id}: no Owns paths`);
     if (!knownAgents.has(agent)) add(warnings, 'unknown-agent', one, `${id}: agent "${u.agent || 'none'}" not found (built-in types are not listed)`);

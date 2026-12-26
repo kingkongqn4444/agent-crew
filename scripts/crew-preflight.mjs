@@ -9,6 +9,7 @@ import { readRunSheet, sheetKey } from '../monitor/run-sheet.mjs';
 import { checkRunSheet, bareAgent } from '../monitor/run-sheet-checks.mjs';
 import { planRoot, projectRoot, resolvePlan, writeAtomic } from '../monitor/run-sheet-files.mjs';
 import { estimator } from '../monitor/run-estimates.mjs';
+import { refreshLessons, unusableLessons } from './crew-lessons-file.mjs';
 
 const MAX_LINES = 15;
 
@@ -31,6 +32,23 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** At most `room` lines; the last one says how many were left out. */
 const capped = (lines, room) => (lines.length <= room ? lines
   : [...lines.slice(0, room - 1), `+${lines.length - room + 1} more in preflight.json`]);
+
+/** Refresh the lessons in the open briefs; returns the lines to print (none without a lessons file). */
+function briefLessons(root, units) {
+  try {
+    const done = refreshLessons(root, units);
+    if (!done) return [];
+    const { added, left } = done;
+    const sum = added.reduce((all, [, n]) => all + n, 0);
+    const kept = left.length ? `; left as it is: ${left.map(([n, why]) => `U${n} (${why})`).join(', ')}` : '';
+    const lines = [`lessons: ${sum ? `${sum} into ${added.map(([n]) => `U${n}`).join(', ')}` : 'none matched'}${kept}`];
+    const bad = unusableLessons(root).map(({ line, why }) => `line ${line} (${why})`);
+    if (bad.length) lines.push(`lessons: not used, ${bad.slice(0, 4).join(', ')}${bad.length > 4 ? `, +${bad.length - 4} more` : ''}`);
+    return lines;
+  } catch (e) {
+    return [`lessons: skipped (${e.message})`];
+  }
+}
 
 function main(planArg) {
   const root = projectRoot();
@@ -55,6 +73,7 @@ function main(planArg) {
   const head = `preflight: ${errors.length ? 'FAIL' : 'OK'} - ${plural(units.length, 'unit')}, ${plural(errors.length, 'error')}, ${plural(warnings.length, 'warning')}`;
   const problems = [...errors.map((e) => `ERROR ${e.message}`), ...warnings.map((w) => `warn  ${w.message}`)];
   const table = capped([...waveLines, ...estimates], 6);
+  if (!errors.length) table.push(...briefLessons(planRoot(planFile, root), sheet.units));
   const lines = [head, ...capped(problems, MAX_LINES - 1 - table.length), ...table];
   console.log(lines.join('\n'));
   return errors.length ? 1 : 0;

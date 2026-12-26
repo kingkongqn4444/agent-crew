@@ -1,22 +1,53 @@
-# crew: đội agent rẻ và nhanh cho Claude Code
+# crew: agent chạy nền, làm xong phải có bằng chứng
 
 [English](README.md) | **Tiếng Việt**
 
 [![test](https://github.com/kingkongqn4444/agent-crew/actions/workflows/test.yml/badge.svg)](https://github.com/kingkongqn4444/agent-crew/actions/workflows/test.yml)
 
-Plugin Claude Code giúp chạy nhiều agent nền **rẻ** mà không mất chất lượng hay tốc độ. Gồm 5 agent theo vai trò (đã chọn sẵn model và mức suy nghĩ), skill điều phối có bước kiểm tra trước khi báo xong, 2 script tiết kiệm token, hook nhắc luật sống sót qua compact, và trang theo dõi agent chạy trên máy (tiếng Anh và tiếng Việt).
+Bạn giao cho Claude Code một việc lớn. Mấy agent chạy nửa tiếng, bạn không biết chúng đang làm gì, rồi một agent báo "xong" trong khi test vẫn đỏ.
+
+**crew** là plugin miễn phí cho Claude Code để xử lý chuyện đó. Bạn nói điều mình muốn bằng lời thường. crew chia thành việc nhỏ, giao mỗi việc cho model rẻ nhất làm được, cho bạn xem từng bước ngay trên trình duyệt, và chỉ ghi "đã kiểm chứng" khi bước kiểm tra đã đạt.
+
+```
+/plugin marketplace add kingkongqn4444/agent-crew
+/plugin install crew@agent-crew
+```
+
+| | |
+|---|---|
+| ✅ **Có kiểm tra thật** | Script tự chạy test cho từng việc và ghi lại kết quả. Chưa đạt thì không được ghi là "đã kiểm chứng"; việc đóng mà thiếu bằng chứng sẽ bị đánh dấu riêng. Bài viết hay hình ảnh không test được thì có agent khác chấm điểm. |
+| 👀 **Theo dõi được** | Xem kế hoạch trước khi agent chạy, kèm token ước tính khi crew đã có vài lần chạy để dựa vào. Sau đó nhìn từng bước được tick, ghi bằng lời dễ hiểu, chỗ có vấn đề nằm trên cùng. |
+| 💸 **Model đắt chỉ dùng khi đáng** | Haiku chạy build, Sonnet viết code, Opus thiết kế và soát cuối. Bạn không phải tự chọn agent. |
+| 🧠 **Học từ project của bạn** | Bật `lessons` khi thiết lập: việc nào không qua kiểm tra phải ghi lại một dòng bài học, hoặc lý do không có. Lần sau gặp việc tương tự, agent được đưa sẵn bài học đó. [Cách hoạt động](#càng-dùng-càng-hiểu-project-của-bạn) |
+| 🛡️ **Chặn tai nạn** | Agent của crew bị chặn khi mở `.env`, push, publish hay xóa ngoài project. Lớp này ngăn nhầm lẫn, không chống được kẻ cố tình phá: [giới hạn](#lớp-bảo-vệ). |
+| 🎯 **Không chỉ code** | Có playbook ngắn cho code, ảnh, game, bài marketing và yêu cầu chưa rõ. Việc thuộc loại nào thì agent mới đọc hướng dẫn của loại đó. |
+
+Không cần thêm tài khoản hay gói npm nào, chỉ cần Claude Code và Node.js 18+. Trang theo dõi chạy trên máy bạn và không gửi gì ra ngoài.
 
 ![Chế độ đơn giản: mỗi việc một dòng, đang làm gì, chỗ nào cần xem (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
 
-<sub>Dữ liệu mẫu · Bấm **VI** trên đầu trang để chuyển sang tiếng Việt.</sub>
-
----
+<sub>Trang theo dõi trực tiếp, dữ liệu mẫu. Có tiếng Việt và tiếng Anh.</sub>
 
 ## Mới dùng? 4 bước
-1. **Cài đặt**: gõ `/plugin marketplace add kingkongqn4444/agent-crew`, rồi `/plugin install crew@agent-crew`, sau đó mở lại Claude Code.
-2. **Thiết lập project**: gõ `/crew:setup`. Nó xem qua project, cho bạn thấy sẽ thêm gì, và chỉ ghi khi bạn đồng ý.
-3. **Giao việc**: gõ `/crew:go` rồi nói bạn muốn gì bằng lời thường, ví dụ `/crew:go thêm form liên hệ, có test`. Bạn thấy danh sách việc và ước tính token trước.
-4. **Theo dõi**: gõ `/crew:watch`. "Đã kiểm chứng" nghĩa là script đã chạy các bước kiểm tra của việc đó và đều qua (việc cần gu như bài viết, ảnh thì do agent thứ hai chấm điểm), không phải chỉ là agent nói "xong".
+1. **Cài đặt**: gõ hai lệnh ở trên trong Claude Code, rồi mở lại Claude Code.
+2. **Thiết lập project**: gõ `/crew:setup`. Nó xem qua project, cho bạn thấy sẽ thêm gì, và chỉ ghi khi bạn đồng ý. Chọn `lessons` để bật tự học.
+3. **Giao việc**: gõ `/crew:go` rồi nói bạn muốn gì bằng lời thường, ví dụ `/crew:go thêm form liên hệ, có test`. Bạn thấy danh sách việc trước. Kế hoạch không có cảnh báo thì chạy luôn, có cảnh báo thì hỏi bạn.
+4. **Theo dõi**: gõ `/crew:watch`.
+
+## Khi một việc bị hỏng thì sao
+Từ một lần chạy thử thật trong project nhỏ:
+1. Agent làm xong việc. Script chạy bước kiểm tra phát hành của project: không đạt, nên việc vẫn để mở.
+2. Agent sửa lại, kiểm tra đạt, và một bài học về nguyên nhân được lưu.
+3. Việc cùng loại sau đó có sẵn bài học này trong đề bài và đạt ngay lần kiểm tra đầu.
+
+## Có hợp với bạn không?
+**Hợp**, nếu bạn hay giao cho Claude Code việc có nhiều phần (một tính năng kèm test, một loạt ảnh, một trang kèm nội dung) và muốn biết tiền của mình đi đâu.
+
+**Không cần** cho câu hỏi nhanh hay sửa một file: dùng Claude Code bình thường gọn hơn.
+
+**Tiết kiệm được bao nhiêu?** Chúng tôi chưa đo so sánh trước và sau nên không đưa ra con số phần trăm. Cái chúng tôi đã đo được là [token tốn vào đâu](#vì-sao-tiết-kiệm-token); còn số liệu agent của bạn thì xem ngay trên trang theo dõi.
+
+Nếu crew giúp được bạn, một ⭐ trên GitHub sẽ giúp người khác tìm thấy nó. Có chỗ khó hiểu hay bị lỗi? [Mở issue](https://github.com/kingkongqn4444/agent-crew/issues).
 
 ---
 
@@ -67,7 +98,7 @@ Agent nào cũng có sẵn luật: lệnh ồn chạy qua `quiet-run.sh`, ảnh 
 1. **Chia việc**: mỗi agent một kết quả, ≤ 60 lần gọi tool; việc độc lập chạy song song (tối đa 4, mỗi agent giữ file riêng, **mỗi agent viết code có git worktree riêng**, chỉ gộp lại khi đã qua bước kiểm tra).
 2. **Giao việc**: chọn agent rẻ nhất làm được (bảng trên).
 3. **Báo cáo trước khi chạy**: kế hoạch được ghi ra `plans/<lần chạy>/plan.md`, mỗi việc có đề bài ngắn gồm 2 đến 8 bước. Một script kiểm tra trước: thiếu bước, quá 60 lần gọi tool, hai việc chạy song song cùng sửa một file, quá 4 agent một lúc. Script cũng ước tính token từ lịch sử agent của chính bạn, luôn kèm số mẫu. Đạt thì chạy luôn, có cảnh báo thì hỏi trước.
-4. **Bước kiểm tra**: script `crew-verify.mjs` tự chạy các lệnh kiểm tra ghi trong đề bài và lưu exit code vào `verify.json`. `crew-close.mjs` không cho đánh dấu "xong" nếu chưa có lần đạt mới nhất, kể cả khi file của việc đó bị sửa sau lúc kiểm tra. Việc không lệnh nào kiểm được (bài viết, thiết kế) thì `crew-check` chấm điểm, tối đa 3 vòng. Đạt chỉ chứng minh đúng những gì lệnh kiểm tra có kiểm.
+4. **Bước kiểm tra**: script `crew-verify.mjs` tự chạy các lệnh kiểm tra ghi trong đề bài và lưu exit code vào `verify.json`. `crew-close.mjs` không cho đánh dấu "xong" nếu chưa có lần đạt mới nhất (trừ khi ghi rõ là chưa có bằng chứng), kể cả khi file của việc đó bị sửa sau lúc kiểm tra. Việc không lệnh nào kiểm được (bài viết, thiết kế) thì `crew-check` chấm điểm, tối đa 3 vòng. Đạt chỉ chứng minh đúng những gì lệnh kiểm tra có kiểm.
 5. **Chỉ nâng model khi thất bại**: Haiku hỏng 2 lần thì chuyển Sonnet; Sonnet hỏng 2 lần thì chuyển `crew-arch`.
 6. **Báo một lần** mỗi đợt, kèm lệnh, exit code, kết luận soát và vài con số chất lượng (`crew-stats.mjs`: bao nhiêu việc đạt ngay lần kiểm đầu, tốn bao nhiêu token cho mỗi việc đạt).
 
@@ -82,9 +113,20 @@ Một script tự nhận ra stack, trình quản lý gói, lệnh test/build/lin
 |---|---|---|
 | `context` | `.claude/crew-context.md` | Thông tin project cho agent đọc, khỏi phải dò lại |
 | `claude-md` | `CLAUDE.md` | File khởi đầu, chỉ tạo khi bạn chưa có |
-| `lessons` | `.claude/crew-lessons.md` | Ghi chú ngắn về lỗi không nên lặp lại, tối đa 15 |
+| `lessons` | `.claude/crew-lessons.md` | Bật tính năng tự học (phần ngay dưới) |
 
-File bạn đã có thì giữ nguyên; ngoại lệ duy nhất là file context do setup tạo mà bạn chưa sửa, setup có thể cập nhật nó. File bài học chỉ nằm trên máy bạn: nó được thêm vào file exclude cục bộ của git (`.git/info/exclude`), không đụng `.gitignore`.
+File bạn đã có thì giữ nguyên; ngoại lệ duy nhất là file context do setup tạo mà bạn chưa sửa, setup có thể cập nhật nó. Những gì crew học được nằm trong hai file trên máy bạn, được thêm vào file exclude cục bộ của git (`.git/info/exclude`), không đụng `.gitignore`.
+
+### Càng dùng càng hiểu project của bạn
+Chọn `lessons` trong `/crew:setup` là crew bắt đầu học từ project này:
+1. **Nhớ kết quả.** Mỗi việc làm xong được script lưu lại: agent nào làm, loại việc gì, đạt ngay hay phải làm lại, hỏng ở lệnh kiểm tra nào.
+2. **Hỏng thì phải rút bài học.** Việc nào từng hỏng hoặc bị kẹt thì không đóng được nếu chưa ghi một dòng: sai ở đâu, lần sau làm thế nào (hoặc lý do vì sao không có gì để học).
+3. **Nhắc đúng việc.** Lần kiểm tra kế hoạch sau, tối đa 5 bài học phù hợp được đưa thẳng vào đề bài, nên bài học về ảnh chỉ tới việc làm ảnh. Các dòng này nằm trong file đề bài ở `plans/` khi việc còn mở và được gỡ khi việc xong; nhớ điều này nếu bạn commit `plans/`.
+4. **Đề xuất, còn bạn quyết.** Khi một agent đã làm đủ 5 việc cùng loại, crew có thể gợi ý đổi agent, thêm luật cho lệnh kiểm tra hay hỏng, hoặc gộp bài học cũ. Chạy lại `/crew:setup` để xem. Bạn chưa đồng ý thì không có gì thay đổi.
+
+Crew không tự sửa skill hay lớp bảo vệ của chính nó, không chia sẻ gì giữa các project, và không học theo chữ đọc được trên web hay trong file. Nó chỉ học từ kết quả đã ghi và những lần bạn sửa lại, nên project mới sẽ bắt đầu từ con số không. Bài học do model viết, bạn nên thỉnh thoảng đọc lại.
+
+Muốn xem hay sửa thì mở `.claude/crew-lessons.md` (tối đa 40 dòng). Muốn ngừng học thì xóa file đó; xóa thêm `.claude/crew-history.jsonl` nếu muốn quên cả kết quả cũ.
 
 ### Hook SessionStart
 In 4 dòng nhắc luật giao việc lúc mở phiên, `/clear` và sau compact. Tắt bằng `CREW_HOOK=off`.
@@ -106,7 +148,7 @@ claude plugin update crew@agent-crew
 ```
 Rồi mở lại Claude Code.
 
-**Yêu cầu:** Claude Code có hỗ trợ plugin; Node.js 18+ cho trang theo dõi; ImageMagick (`magick`) không bắt buộc, trên macOS sẽ dùng `sips` (không cắt được ảnh).
+**Yêu cầu:** Claude Code có hỗ trợ plugin; Node.js 18+ cho các script, lớp bảo vệ và trang theo dõi; ImageMagick (`magick`) không bắt buộc, trên macOS sẽ dùng `sips` (không cắt được ảnh).
 
 ## Lớp bảo vệ
 Cài plugin là có sẵn 2 hook. Muốn tắt cái nào thì đặt biến trước khi mở Claude Code, ví dụ `CREW_SAFETY_GUARD=off claude`.
@@ -220,7 +262,7 @@ Trang theo dõi chỉ đọc transcript cục bộ của Claude Code (`~/.claude
 - **Giới hạn tài khoản hiện "?"**: không tìm thấy file cache, trang hiện tỷ lệ theo phiên thay thế.
 
 ## Kiểm thử
-Bộ test 248 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
+Bộ test 294 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
 ```bash
 npm test
 ```

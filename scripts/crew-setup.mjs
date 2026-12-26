@@ -5,13 +5,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { detect, render, inside } from './crew-detect.mjs';
+import { HISTORY, excludeLocally } from './crew-history.mjs';
+import { suggestions } from './crew-learn.mjs';
 
 const HEADER = /^<!-- crew-context sha256:([0-9a-f]{64}) -->\n/;
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
 const stat = (p) => { try { return fs.lstatSync(p); } catch { return null; } };
 
 const FILES = { context: '.claude/crew-context.md', 'claude-md': 'CLAUDE.md', lessons: '.claude/crew-lessons.md' };
-const LESSONS_TEXT = '# Crew lessons\n\nShort notes about mistakes worth not repeating. This file stays on this machine.\n';
+const LESSONS_TEXT = '# Crew lessons\n\nShort notes about mistakes worth not repeating. This file stays on this machine,\nbut lessons that fit a task are copied into the briefs of open tasks under plans/.\n';
 const GUARDS = [
   'Guards are on. To turn one off, set this environment variable before starting Claude Code:',
   '  CREW_LAUNCH_GUARD=off  (launch guard)',
@@ -60,37 +62,56 @@ function planLessons(root) {
   return st.isFile() ? there : skip('crew-lessons.md is not a regular file');
 }
 
-/** Git's local exclude file and the line that hides the lessons file, or null outside a git repository. */
-function gitExclude(root) {
-  const r = spawnSync('git', ['-C', root, 'rev-parse', '--show-prefix', '--git-path', 'info/exclude'], { encoding: 'utf8' });
-  if (r.status !== 0) return null;
-  const [prefix, file] = r.stdout.split('\n');
-  // The prefix is set when the project is a subfolder of the repository; glob characters in it are escaped.
-  return { file: path.resolve(root, file), line: prefix.replace(/[*?[\\]|^[#!]/g, '\\$&') + FILES.lessons };
+const inGit = (root) => spawnSync('git', ['-C', root, 'rev-parse', '--git-dir']).status === 0;
+
+/** Lines of the pack's detected part that no longer match the project, as "old -> new". */
+function stackChanges(root, body) {
+  const file = path.join(root, FILES.context);
+  if (!stat(file)?.isFile()) return [];
+  const facts = (text) => {
+    const found = new Map();
+    for (const line of text.split(/^## Project rules/m)[0].split('\n')) {
+      const key = line.match(/^- (Stack|Package manager|Test|Build|Lint|Typecheck|Top-level folders|Workspaces):/)?.[1];
+      // crew's own plans/ folder is not a change in the project.
+      if (key && !found.has(key)) found.set(key, line.trimEnd().replace(/(: )plans\/?(, |$)/, '$1').replace(/, plans\/?(?=,|$)/, ''));
+    }
+    return found;
+  };
+  const old = facts(fs.readFileSync(file, 'utf8')), now = facts(body);
+  return [...new Set([...old.keys(), ...now.keys()])].filter((k) => old.get(k) !== now.get(k))
+    .map((k) => `${old.get(k) ?? '(no line)'} -> ${now.get(k) ?? '(gone)'}`);
 }
 
-/** Appends the line once; what is already in the file stays as it is. */
-function exclude({ file, line }) {
-  const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  if (old.split(/\r?\n/).includes(line)) return;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${old && !old.endsWith('\n') ? '\n' : ''}${line}\n`);
+/** Shown once the project is learning: suggestions, and what moved in the stack since the pack was written. */
+function learned(root, body) {
+  if (blockedFolder(root) || ![FILES.lessons, HISTORY].some((f) => stat(path.join(root, f)))) return;
+  try {
+    const found = suggestions(root);
+    console.log(`\nWhat crew learned here:\n${found.map((l) => `- ${l}`).join('\n')}`);
+  } catch (e) {
+    console.log(`\nWhat crew learned here: could not be read (${e.message})`);
+  }
+  const changes = stackChanges(root, body);
+  if (changes.length) console.log(`\nChanged since the context pack was written:\n${changes.join('\n')}`);
 }
 
-function preview(plan, body, git) {
+function preview(root, plan, body) {
   console.log('Preview only, nothing was written.\n');
   for (const [item, p] of Object.entries(plan)) {
     console.log(`- ${item} (${FILES[item]}): ${p.state}${p.note ? ` (${p.note})` : ''}`);
   }
-  if (git && !plan.lessons.state.startsWith('skipped')) {
-    console.log(`\nLessons stay on this machine: writing lessons also adds "${git.line}" to git's local exclude file (not .gitignore).`);
+  if (!plan.lessons.state.startsWith('skipped')) {
+    console.log(`\nLearning is on once lessons is chosen: crew saves results and lessons in ${FILES.lessons} and ${HISTORY} on this machine only.`);
+    console.log('Lessons that fit are also copied into the briefs of open tasks under plans/, which git can pick up; closing a task removes them.');
+    if (inGit(root)) console.log("Both are kept out of git through git's local exclude file (not .gitignore).");
   }
   for (const [item, p] of Object.entries(plan)) if (p.text) process.stdout.write(`\n--- ${FILES[item]} ---\n${p.text}`);
   if (plan.context.state.startsWith('skipped')) process.stdout.write(`\n--- detected now, not written ---\n${body}`);
+  learned(root, body);
 }
 
 /** Writes the chosen items, prints one line for each and returns false when one failed. */
-function write(root, chosen, plan, body, git) {
+function write(root, chosen, plan, body) {
   if (chosen.has('claude-md') && plan['claude-md'].state === 'add') chosen.add('context');
   let ok = true;
   for (const [item, p] of Object.entries(plan)) {
@@ -103,7 +124,7 @@ function write(root, chosen, plan, body, git) {
         fs.writeFileSync(file, p.text, { flag: p.refresh ? 'w' : 'wx' });
         state = p.refresh ? 'updated' : 'added';
       }
-      if (item === 'lessons' && git && !state.startsWith('skipped')) exclude(git);
+      if (item === 'lessons' && !state.startsWith('skipped')) excludeLocally(root, FILES.lessons);
     } catch (e) {
       ok = false;
       state = `failed: ${e.code || e.message}`;
@@ -130,7 +151,6 @@ if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) fail(`not a folder
 const body = render(detect(root));
 const context = planContext(root, body);
 const plan = { context, 'claude-md': planClaudeMd(root, context), lessons: planLessons(root) };
-const git = gitExclude(root);
-if (flag === undefined) preview(plan, body, git);
-else if (!write(root, chosen, plan, body, git)) process.exitCode = 1;
+if (flag === undefined) preview(root, plan, body);
+else if (!write(root, chosen, plan, body)) process.exitCode = 1;
 console.log(`\n${GUARDS}`);

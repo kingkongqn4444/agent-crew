@@ -1,7 +1,7 @@
 {
   "name": "crew",
-  "version": "1.5.0",
-  "description": "Cost-aware multi-agent crew for Claude Code: 5 role agents (architect/builder/artist/runner/inspector) with model + effort baked in, an orchestration skill with a verify gate, a SessionStart reminder that survives compaction, launch and safety guards, a verify gate script, task playbooks, output/image token savers, project setup and preflight scripts, and a local dashboard with a live run report, readable agent logs and token-waste warnings.",
+  "version": "1.6.0",
+  "description": "Background agents that prove their work: plain-words requests become small tasks on the cheapest model that fits, a task counts as verified only after its checks pass, a live local dashboard shows every step, and each project's lessons go into the next briefs.",
   "author": {
     "name": "kingkongqn4444"
   },
