@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { tempDir, dashed, writeAgent, writeSession, toolCall, finalText, freePort, MONITOR } from './helpers/fixture.mjs';
 
@@ -94,4 +95,33 @@ test('unknown paths fall back to the page, and files outside the whitelist are n
 test('the server listens on 127.0.0.1 only', () => {
   const src = fs.readFileSync(path.join(MONITOR, 'agent-monitor-server.mjs'), 'utf8');
   assert.match(src, /\.listen\(port, '127\.0\.0\.1'/);
+});
+
+test('GET /api/state lists run sheets with units and steps, without briefs, reports or actions', async () => {
+  const st = await json(`${await start()}/api/state`);
+  assert.equal(st.runs.length, 1);
+  assert.equal(st.runId, st.runs[0].id);
+  assert.deepEqual(st.runs[0].units.map((u) => u.name), ['Order API', 'Checkout page']);
+  for (const a of st.agents) for (const k of ['brief', 'report', 'actions']) assert.ok(!(k in a), k);
+});
+
+test('GET /api/agent returns one scanned agent, 404 for any other id', async () => {
+  const base = await start();
+  const a = await json(`${base}/api/agent?id=a1`);
+  assert.equal(a.id, 'a1');
+  assert.ok(Array.isArray(a.actions) && 'brief' in a && 'report' in a);
+  for (const id of ['nope', '..%2F..%2Fpackage.json', '']) assert.equal((await fetch(`${base}/api/agent?id=${id}`)).status, 404, id);
+});
+
+test('only localhost hosts and GET are accepted', async () => {
+  const url = new URL(await start());
+  const status = (headers, method = 'GET') => new Promise((resolve, reject) => {
+    http.request({ host: url.hostname, port: url.port, path: '/api/state', method, headers }, (r) => { r.resume(); resolve(r.statusCode); })
+      .on('error', reject).end();
+  });
+  assert.equal(await status({ host: `localhost:${url.port}` }), 200);
+  assert.equal(await status({ host: `127.0.0.1:${url.port}` }), 200);
+  assert.equal(await status({ host: 'evil.example' }), 403);
+  assert.equal(await status({ host: `localhost.evil.example:${url.port}` }), 403);
+  assert.equal(await status({}, 'POST'), 405);
 });

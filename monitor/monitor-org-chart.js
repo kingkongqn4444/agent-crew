@@ -2,13 +2,13 @@
 // cards (running first, then stopped, then newest finished; at most MAP_MAX). "List" mode hands off to renderLanes().
 // Loaded after monitor-side-panels.js; uses its `view` and monitor.js helpers (esc, fmt, fam, $, MODELS, STATUS, sw, chip, warnOf, span, stepPct, BOT).
 const MAP_MAX = 6;
-const RANK = { running: 0, stopped: 1, finished: 2 };
+const RANK = { running: 0, quiet: 1, stopped: 2, finished: 3 };
 let orgKey = '';
 
 /** Session to draw: the one picked in the crew list, else the one with the newest running agent, else the newest. */
 function focusSession(list) {
   if (view.session) return view.session;
-  return (list.find((a) => a.status === 'running') || list[0])?.session || null;
+  return (list.find(live) || list[0])?.session || null;
 }
 
 function hubNode(s, all, u) {
@@ -23,10 +23,10 @@ function hubNode(s, all, u) {
 function mapCard(a) {
   const f = fam(a.model), p = stepPct(a), st = STATUS[a.status] || STATUS.stopped;
   return `<div class="mcard ${a.status}${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" style="--c:${MODELS[f]}" title="${esc(a.description)}">
-    <div class="top">${chip(a)}<span class="m">${sw(f)}${a.status === 'running' ? span(a.startedAt) : span(a.startedAt, a.lastAt)}</span></div>
+    <div class="top">${chip(a)}<span class="m">${sw(f)}${live(a) ? span(a.startedAt) : span(a.startedAt, a.lastAt)}</span></div>
     <div class="odesc">${esc(a.description)}</div>
-    <div class="m"><span class="st">${st[0]}</span> ${tr('steps', a.toolCalls)}</div><div class="m">⛁ ${tr('readN', fmt(a.readTokens || 0))}${warnOf(a)}</div>
-    <div class="sbar">${bar(p, p > 100)}<span>${p}%</span></div></div>`;
+    <div class="m"><span class="st">${st[0]}</span> ${tr('uses', a.toolCalls)}</div><div class="m">⛁ ${tr('readN', fmt(a.readTokens || 0))}${warnOf(a)}</div>
+    <div class="sbar">${bar(p, p > 100)}<span>${tr('calls', a.toolCalls, STEP_BUDGET)}</span></div></div>`;
 }
 
 /** Curved wires from the hub's bottom to each card's top; running wires flow, stopped ones are amber. */
@@ -36,7 +36,7 @@ function drawMapWires(box) {
   let d = '';
   box.querySelectorAll('.mcard').forEach((c) => {
     const r = c.getBoundingClientRect(), x1 = r.left - base.left + r.width / 2, y1 = r.top - base.top, my = (y0 + y1) / 2;
-    const cls = c.classList.contains('running') ? 'running' : c.classList.contains('stopped') ? 'stopped' : 'finished';
+    const cls = c.classList.contains('running') ? 'running' : c.classList.contains('quiet') ? 'quiet' : c.classList.contains('stopped') ? 'stopped' : 'finished';
     d += `<path class="mw ${cls}" d="M${x0} ${y0} C${x0} ${my} ${x1} ${my} ${x1} ${y1}"/><circle class="dot ${cls}" cx="${x1}" cy="${y1}" r="4"/>`;
   });
   svg.setAttribute('width', box.clientWidth); svg.setAttribute('height', box.clientHeight);

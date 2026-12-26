@@ -1,6 +1,6 @@
 // Right-side report drawer for an agent or a main session. Re-rendered on every state refresh, but the DOM is only
 // touched when the HTML changed, and the scroll position is restored, so it does not flicker.
-let drawerId = null, drawerHtml = '';
+let drawerId = null, drawerHtml = '', drawerTab = 'log', drawerDetail = null; // detail: /api/agent, fetched only while open
 
 /** Tiny safe markdown: escape first, then fences, headings, lists, tables, **bold**, `code`. */
 function md(src) {
@@ -37,14 +37,39 @@ const stepsHtml = (steps) => steps?.length ? `<h4>${tr('last25')}</h4><ol class=
 const reportHtml = (t) => `<h4>${tr('finalReport')}</h4>` + (t ? `<div class="md">${md(t)}</div>` : `<p class="sub">${tr('noReport')}</p>`);
 const ctxBar = (c, color) => { const p = Math.min(100, c / 2000); return `<div class="ctx" style="margin-top:6px"><i style="width:${p}%;background:${p >= 60 ? 'var(--warning)' : color}"></i></div>`; };
 
-function agentView(a, now) {
-  const f = fam(a.model), run = a.status === 'running', end = run ? now : Date.parse(a.lastAt);
-  const facts = [fact(tr('started'), clock(a.startedAt)), fact(tr('ended'), run ? tr('st.running') : clock(a.lastAt)), fact(tr('duration'), dur(end - Date.parse(a.startedAt))),
+/** The plan unit an agent worked on, and the step list to label its log with. */
+function unitOf(id) {
+  return (last.runs || []).flatMap((r) => r.units).find((u) => u.attempts.some((t) => t.id === id));
+}
+function stepsOf(unit, detail) {
+  if (unit?.agentId === detail.id) return unit.steps;
+  return (detail.progress?.states || []).map((state, i) => ({ state, text: unit?.steps.length === detail.progress.total ? unit.steps[i].text : '' }));
+}
+
+function factsHtml(a, now) {
+  const f = fam(a.model), run = live(a), end = run ? now : Date.parse(a.lastAt);
+  const facts = [fact(tr('started'), clock(a.startedAt)), fact(tr('ended'), run ? tr('st.' + a.status) : clock(a.lastAt)), fact(tr('duration'), dur(end - Date.parse(a.startedAt))),
     fact(tr('Steps'), a.toolCalls), fact(tr('tokRead'), fmt(a.readTokens || 0)), fact(tr('tokOut'), fmt(a.outTokens)),
     fact(tr('Ctx'), `${fmt(a.context)} / 200K${ctxBar(a.context, MODELS[f])}`, true)].join('');
   const warn = a.warnings?.length ? `<h4>${tr('warnings')}</h4><div class="dr-warn">${a.warnings.map((w) => `<div>⚠ ${esc(wt(w))}</div>`).join('')}</div>` : '';
+  return `${warn}<div class="facts">${facts}</div>`;
+}
+
+function tabBody(a, unit, now) {
+  const d = drawerDetail?.id === a.id ? drawerDetail : null;
+  if (!d) return `<p class="sub">${tr('log.loading')}</p>`;
+  if (drawerTab === 'brief') return d.brief ? `<div class="md">${md(d.brief)}</div>` : `<p class="sub">${tr('log.noBrief')}</p>`;
+  if (drawerTab === 'report') return (d.report ? `<div class="md">${md(d.report)}</div>` : `<p class="sub">${tr('noReport')}</p>`) + factsHtml(a, now);
+  if (drawerTab === 'raw') return `${stepsHtml(a.steps)}<pre class="raw">${esc(JSON.stringify(d.actions, null, 1))}</pre>`;
+  return logHtml(d, stepsOf(unit, d));
+}
+
+function agentView(a, now) {
+  const f = fam(a.model), unit = unitOf(a.id);
+  const tries = unit?.attempts.length > 1 ? `<div class="tries"><span>${tr('log.attempts')}</span>${unit.attempts.map((t, i) => `<button class="try${t.id === a.id ? ' on' : ''}" data-open="${esc(t.id)}">${tr('rr.attempt', i + 1)}: ${tr('st.' + t.status)}</button>`).join('')}</div>` : '';
+  const tabs = ['log', 'brief', 'report', 'raw'].map((t) => `<button class="tab${drawerTab === t ? ' on' : ''}${t === 'raw' ? ' rawtab' : ''}" data-tab="${t}" aria-pressed="${drawerTab === t}">${tr('log.' + t)}</button>`).join('');
   return { color: MODELS[f], title: a.description, chip: role(a.agentType), meta: `${badge(a.status)}<span class="model">${sw(f)}${esc((a.model || '').replace('claude-', ''))}</span>`,
-    body: `<div class="facts">${facts}</div>${warn}${reportHtml(a.lastText)}${stepsHtml(a.steps)}` };
+    body: `${live(a) ? `<p class="nowline">${esc(nowText(a))}</p>` : ''}${tries}<div class="tabs">${tabs}</div>${tabBody(a, unit, now)}` };
 }
 
 function sessionView(s, st) {
@@ -55,10 +80,24 @@ function sessionView(s, st) {
     body: `<div class="facts">${facts}</div>${s.prompt ? `<h4>${tr('lastPrompt')}</h4><div class="md"><p>${esc(s.prompt)}</p></div>` : ''}${reportHtml(s.lastText)}${stepsHtml(s.steps)}` };
 }
 
-function closeReport() { drawerId = null; drawerHtml = ''; $('drawer').hidden = true; $('drawerShade').hidden = true; }
-function openReport(id) { drawerId = id; drawerHtml = ''; $('drawer').hidden = false; $('drawerShade').hidden = false; refreshDrawer(); $('drawer').querySelector('.dr-body')?.scrollTo(0, 0); }
+function closeReport() { drawerId = null; drawerHtml = ''; drawerDetail = null; $('drawer').hidden = true; $('drawerShade').hidden = true; }
+function openReport(id) { drawerId = id; drawerHtml = ''; drawerTab = 'log'; $('drawer').hidden = false; $('drawerShade').hidden = false; refreshDrawer(); $('drawer').querySelector('.dr-body')?.scrollTo(0, 0); }
+
+async function loadDetail(id) {
+  try {
+    const res = await fetch(`/api/agent?id=${encodeURIComponent(id)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (drawerId === id) { drawerDetail = data; paintDrawer(); }
+  } catch { /* the health pill already says the server is unreachable */ }
+}
 
 function refreshDrawer() {
+  if (drawerId && last?.agents.some((x) => x.id === drawerId)) loadDetail(drawerId);
+  paintDrawer();
+}
+
+function paintDrawer() {
   if (!drawerId || !last) return;
   const a = last.agents.find((x) => x.id === drawerId), s = !a && (last.sessions || []).find((x) => x.id === drawerId);
   if (!a && !s) { $('drawer').innerHTML = `<div class="dr-body"><p class="sub">${tr('gone')}</p></div>`; return; }
@@ -71,6 +110,11 @@ function refreshDrawer() {
   $('drawer').querySelector('.dr-body').scrollTop = top;
 }
 
-$('drawer').addEventListener('click', (e) => { if (e.target.closest('.dr-x')) closeReport(); });
+$('drawer').addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-tab]'), jump = e.target.closest('[data-jump]');
+  if (e.target.closest('.dr-x')) closeReport();
+  else if (tab) { drawerTab = tab.dataset.tab === 'raw' && drawerTab === 'raw' ? 'log' : tab.dataset.tab; paintDrawer(); }
+  else if (jump) $(jump.dataset.jump)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+});
 $('drawerShade').addEventListener('click', closeReport);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawerId) closeReport(); });

@@ -22,7 +22,7 @@ export function writeJsonl(file, rows) {
   fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
 }
 
-/** Set a file's mtime to `minutes` ago (agents/sessions touched in the last 90 s count as running). */
+/** Set a file's mtime to `minutes` ago (agents/sessions touched in the last 10 min count as running). */
 export function age(file, minutes) {
   const t = new Date(Date.now() - minutes * 60_000);
   fs.utimesSync(file, t, t);
@@ -44,6 +44,28 @@ export const toolResult = (id, content, minAgo) => ({
 export const finalText = (text, minAgo, ctx = 20_000, model = 'claude-sonnet-5-5') => ({
   type: 'assistant', timestamp: iso(minAgo),
   message: { model, usage: usage(ctx), stop_reason: 'end_turn', content: [{ type: 'text', text }] },
+});
+
+/** One API reply written as one row per content part; every row repeats message.id and usage. */
+export const split = (msgId, parts, minAgo, { ctx = 20_000, out = 100, stop = parts.some((p) => p.type === 'tool_use') ? 'tool_use' : 'end_turn' } = {}) =>
+  parts.map((part) => ({
+    type: 'assistant', timestamp: iso(minAgo),
+    message: { id: msgId, model: 'claude-sonnet-5-5', usage: usage(ctx, out), stop_reason: stop, content: [part] },
+  }));
+export const textPart = (text) => ({ type: 'text', text });
+export const toolPart = (id, name, input) => ({ type: 'tool_use', id, name, input });
+/** Tool result with an explicit is_error flag (Claude Code sets it on Bash results). */
+export const result = (id, content, isError, minAgo) => ({
+  type: 'user', timestamp: iso(minAgo), message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: isError }] },
+});
+/** User row with plain text: the brief, or a message that resumes an agent. */
+export const userText = (text, minAgo) => ({ type: 'user', timestamp: iso(minAgo), message: { content: text } });
+/** Final report delivered through the SubagentHandback tool. */
+export const handback = (id, message, minAgo) => toolCall(id, 'SubagentHandback', { message }, minAgo);
+/** Parent-session row reporting how a background agent ended. */
+export const killNotice = (taskId, toolUseId, minAgo, status = 'killed') => ({
+  type: 'queue-operation', operation: 'enqueue', timestamp: iso(minAgo),
+  content: `<task-notification>\n<task-id>${taskId}</task-id>\n<tool-use-id>${toolUseId}</tool-use-id>\n<status>${status}</status>\n</task-notification>`,
 });
 
 /** Write one subagent transcript + meta under <projectDir>/<session>/subagents/. Returns the .jsonl path. */

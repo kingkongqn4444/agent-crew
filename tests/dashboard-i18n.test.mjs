@@ -15,7 +15,7 @@ function load({ search = '', saved = null, browser = 'en-US' } = {}) {
     location: { search }, navigator: { language: browser }, URLSearchParams,
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
     document: { documentElement: {}, querySelectorAll: () => [], addEventListener() {} },
-    window: { addEventListener() {} }, render() {}, orgKey: '', drawerHtml: '',
+    window: { addEventListener() {} }, render() {}, orgKey: '', drawerHtml: '', reportHtmlKey: '',
   });
   vm.runInContext(SRC, ctx);
   const run = (expr) => vm.runInContext(expr, ctx);

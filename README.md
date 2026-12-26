@@ -6,9 +6,9 @@
 
 A Claude Code plugin for running many background agents **cheaply**, without losing quality or speed. It ships five role agents with their model and effort already set, an orchestration skill with a verify gate, two token-saving scripts, a reminder hook that survives compaction, and a live local dashboard in English and Vietnamese.
 
-![Agent dashboard: live agents, task map, plan queue (sample data)](docs/dashboard.gif)
+![Simple view: one line per task, what is happening now, what needs attention (sample data)](docs/dashboard-simple.png)
 
-<sub>Recorded with sample data · [HD video](docs/dashboard.mp4) · English by default, click **VI** in the header for Vietnamese.</sub>
+<sub>Sample data · English by default, click **VI** in the header for Vietnamese.</sub>
 
 ---
 
@@ -27,7 +27,7 @@ A Claude Code plugin for running many background agents **cheaply**, without los
 ---
 
 ## Why it saves tokens
-Measured on a real project (36 agents): **about 99% of all tokens were context re-reads**, 1.09 billion re-read against 5.4 million written. Every tool call re-reads the whole conversation, so the cost of an agent is roughly *steps × context size*. Long agents, long command logs and full-size images cost the most.
+Measured on one developer's machine (746 agents, 30 days to 2026-12-26, each API reply counted once): **about 99% of all tokens were context re-reads**, 3.4 billion re-read against 27 million written. Every tool call re-reads the whole conversation, so the cost of an agent is roughly *steps × context size*. Long agents, long command logs and full-size images cost the most.
 
 The crew cuts all of them:
 
@@ -57,11 +57,15 @@ Each agent carries standing rules: route noisy commands through `quiet-run.sh`, 
 
 ### The `go` skill (`/crew:go`)
 How to run a job with the crew:
-1. **Split**: one deliverable per agent, ≤ 60 tool calls; independent units in parallel (max 4 at once, each owning distinct files, **each code agent in its own git worktree**, merged back only after its gate passes); a short context pack instead of long docs.
+1. **Split**: one deliverable per agent, ≤ 60 tool calls; independent units in parallel (max 4 at once, each owning distinct files, **each code agent in its own git worktree**, merged back only after its gate passes); one short context pack (`/crew:setup`) instead of long docs.
 2. **Route**: send each unit to the cheapest agent that fits (table above).
-3. **Verify gate**: a unit is done only when `crew-run` shows the project's checks passing (with exit codes), code units show their test-first evidence, and, for visual or risky changes, `crew-check` passes both review passes. The agent's own "done" does not count.
-4. **Escalate only on failure**: 2 failures on Haiku move the unit to Sonnet; 2 on Sonnet move it to `crew-arch`.
-5. **Report once** per finished batch, listing commands, exit codes and verdicts.
+3. **Report before launch**: the plan is written as a run sheet (`plans/<run>/plan.md` plus one short brief per unit, each with 2 to 8 steps). A preflight script checks it: missing steps, more than 60 planned calls, two parallel units owning the same file, more than 4 at once. It also estimates tokens from your own past agents, always with the sample size. Clean result: launch. Warnings: it asks you first.
+4. **Verify gate**: a unit is done only when `crew-run` shows the project's checks passing (with exit codes), code units show their test-first evidence, and, for visual or risky changes, `crew-check` passes both review passes. The agent's own "done" does not count; passing evidence is recorded with `crew-close.mjs`.
+5. **Escalate only on failure**: 2 failures on Haiku move the unit to Sonnet; 2 on Sonnet move it to `crew-arch`.
+6. **Report once** per finished batch, listing commands, exit codes and verdicts.
+
+### Project setup (`/crew:setup`)
+A script detects your stack, package manager, test/build/lint/typecheck commands and top-level folders, and writes them to `.claude/crew-context.md`. Briefs point to that file, so agents don't spend steps rediscovering the project. The detection itself uses no model tokens. It reads a fixed list of manifest files, never `.env` or script bodies. Add your own rules at the bottom: once you edit the file, setup never overwrites it.
 
 ### SessionStart hook
 Prints a 4-line routing reminder on startup, `/clear` and compaction, so the crew rules survive a compacted context. Turn it off with `CREW_HOOK=off`.
@@ -89,6 +93,10 @@ Then restart Claude Code.
 - Optional: ImageMagick (`magick`) for `peek-image.sh`. On macOS, `sips` is used when ImageMagick is missing (no cropping).
 
 ## Use
+Once per project, let the crew learn the stack:
+```
+/crew:setup
+```
 Hand a whole job to the crew:
 ```
 /crew:go build the checkout page from docs/payment-plan.md, with tests
@@ -108,32 +116,51 @@ Open the dashboard:
 ## The dashboard
 `/crew:watch` starts a small Node server bound to **127.0.0.1:4790** and opens it. It refreshes every 3 seconds and covers every Claude Code project on the machine.
 
+**Two views** (switch in the header, remembered in the browser; `?view=simple` or `?view=full` also works)
+- **Simple** (default): one column. A sentence says where the job stands, then one line per task. Running and stuck tasks are open; click any other to see its steps, or *See what the agent did* for the log.
+- **Details**: everything below, for tokens, timelines and several sessions at once. [Video of an older version](docs/dashboard.mp4).
+
 **Header**
 - Health light: green "All systems normal", amber when an agent stopped midway, red when the server is unreachable.
 - **EN / VI** language switch (remembered in the browser; `?lang=en` or `?lang=vi` also works). English is the default.
 - Time window: 3, 6 or 24 hours.
 
 **Left column**
-- Status filters: All, Running, Stopped, Finished, With warnings, each with a count.
+- Status filters: All, Running, Quiet, Stopped, Finished, With warnings, each with a count.
 - **Crews**: main Claude sessions grouped by project. Only sessions that called agents, or that are working right now, are listed. Click one to scope the whole page to it.
 
 **Middle**
-- **Tiles**: total, running, stopped and finished agents; overall progress with tokens read; account limits (5-hour and weekly).
-- **Task map**: the focused session as a hub, wired to its agent cards (running first). Running wires animate, stopped ones are amber. Each card shows the role, model, elapsed time, steps, tokens read and a bar of steps used out of the 60-step budget. Switch to **List** to see every agent grouped into running / stopped / finished lanes, with sub-agents nested under their parent.
-- **Plan queue**: unfinished phases from the newest `plans/*/plan.md` of the project the server was started in (in progress, blocked, pending).
+- **Run report**: the plan, visible *before* any agent starts. Every unit shows its agent, files, estimate and steps, and the steps are ticked while the agent works. A line under each running unit says what is happening now. Pick another run in the menu.
+- **Tiles**: total, running, quiet, stopped and finished agents; tokens re-read; account limits (5-hour and weekly).
+- **Task map**: the focused session as a hub, wired to its agent cards (running first). Running wires animate, stopped ones are amber. Each card shows the role, model, elapsed time, tool calls, tokens read and a bar of tool calls used out of the 60-call budget. Switch to **List** to see every agent grouped into running / quiet / stopped / finished lanes, with sub-agents nested under their parent.
 - **Finished**: the latest finished agents.
 
 **Right column**
-- **Task detail** for the selected agent (or the first running one): steps, tokens read and written, context fill, start time, warnings, last 5 steps and a button for the full report (final message plus last 25 steps).
+- **Task detail** for the selected agent (or the first running one): tool calls, tokens read and written, context fill, start time, warnings and the last 5 actions.
+- **Agent log** (drawer): what the agent did in plain words, grouped under the steps of its brief, with failures listed first. Tabs show the brief, the final report and the raw data.
 - **Recent activity**: starts, finishes and stops.
 
 **Detailed log** (below the fold)
 - Main Claude sessions active in the last 30 minutes, with an estimate of each session's share of the 5-hour and weekly limits.
 - **Token waste warnings**: agents that went past 100K context without a handoff, ran over 60 steps, pulled 3+ oversized tool results or 2+ full-size images, ranked by tokens re-read, plus the most common habit to fix in the next brief.
-- Agent timeline, tokens written per model, context of running agents and a per-agent list.
+- **What each agent did**: one line per agent with its status, latest message and duration. Click a line for the full log.
+- **Technical numbers** (folded): token warnings, agent timeline, tokens written per model, context of running agents.
 
 **What the numbers mean**
-- *Progress bars on cards* show steps used of the 60-step budget, not "work done". Nothing in a transcript measures real progress.
+- *Step states* come from the agent and the verify gate, never from guesswork:
+
+  | State | Meaning |
+  |---|---|
+  | not started | Nothing reported yet |
+  | doing | The step the agent says it is on |
+  | agent says done | The agent moved past it or reported it. Not checked yet |
+  | verified | The unit passed the verify gate and the evidence is recorded |
+  | failed / stuck | The agent reported a failure, or the unit is blocked |
+
+  Crew agents report by starting each command description with `[3/5]`, text they write anyway, so it costs almost nothing. Agents that don't do this get a plain activity view with no invented progress.
+- *Quiet* means no output for 10 minutes. The agent may be running a long command or may be dead; the page shows what it is waiting for. *Stopped* appears only when Claude Code reports the agent killed or failed.
+- *Result unknown* on a test means the exit code was hidden, for example by `npm test | tail`.
+- *Progress bars on cards* show tool calls used of the 60-call budget, not "work done".
 - *Tokens read* are context re-reads, the real cost driver; *written* are output tokens.
 - *Account limits* come from a usage cache file (`ck-usage-limits-cache.json` in the system temp folder) that a status-line hook writes. Without it, the page shows each session's share of local usage instead. The dashboard never calls any API.
 
@@ -145,7 +172,7 @@ node monitor/agent-monitor-server.mjs [--port 4790] [--hours 24] [--plan plans/<
 |---|---|---|
 | `--port` | `4790` | Port to listen on (always 127.0.0.1) |
 | `--hours` | `24` | How far back the server reads transcripts |
-| `--plan` | newest `plans/*/plan.md` | Plan file for the queue |
+| `--plan` | the running plan, else the newest `plans/*/plan.md` | Plan file for the run report |
 | `--only-this-project` | off | Read only the current project instead of every project |
 
 ## Token-saving scripts
@@ -165,7 +192,7 @@ Logs and previews go to `$AGENT_CREW_TMP` (default `$TMPDIR/agent-crew`).
 |---|---|
 | `CREW_HOOK=off` | Disable the SessionStart reminder |
 | `AGENT_CREW_TMP` | Folder for `quiet-run.sh` logs and `peek-image.sh` previews |
-| `AGENT_CREW_PROJECT` | Project folder the dashboard treats as "this project" (plan queue, `--only-this-project`) |
+| `AGENT_CREW_PROJECT` | Project folder the dashboard treats as "this project" (run report, `--only-this-project`) |
 
 ## Privacy
 The dashboard only reads Claude Code's own local transcripts (`~/.claude/projects/...`) and the local usage cache. It listens on 127.0.0.1 only, sends nothing anywhere and cannot change anything.
@@ -177,7 +204,7 @@ The dashboard only reads Claude Code's own local transcripts (`~/.claude/project
 - **Account limits show "?"**: no usage cache was found. The per-session share of local usage is shown instead.
 
 ## Tests
-The plugin ships a test suite (60 cases) on Node's built-in runner, with no dependencies:
+The plugin ships a test suite (170 cases) on Node's built-in runner, with no dependencies:
 ```bash
 npm test
 ```

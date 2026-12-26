@@ -1,0 +1,24 @@
+/* Simple view: one calm column. body[data-view] decides which of the two pages is visible. */
+body[data-view=simple] :is(.shell, .lower, .pillctl, .health:not(.bad)), body[data-view=full] #simple { display:none; }
+.simple { max-width:760px; margin:0 auto; padding:28px 20px 60px; font-size:15px; }
+.sv-pick { display:flex; align-items:center; gap:10px; margin-bottom:22px; color:var(--mute); font-size:13px; } .sv-pick select { flex:1; min-width:0; padding:8px 10px; font:inherit; color:var(--text); }
+.sv-title { font-size:24px; line-height:1.25; margin:0 0 4px; display:block; } .simple .sub { font-size:13px; }
+.sv-now { --t:var(--mute); margin:18px 0 22px; padding:18px 20px; border-radius:14px; background:var(--card); border:1px solid var(--line); border-left:4px solid var(--t); }
+.sv-now b { display:block; font-size:18px; color:var(--text); } .sv-now ul { margin:10px 0 0; padding-left:18px; }
+.t-need, .g-need { --t:#f87171; } .t-doing, .g-doing { --t:var(--good); } .t-said, .g-said { --t:var(--warning); } .t-ok, .g-ok { --t:#60a5fa; } .g-todo { --t:var(--mute); }
+.sv-bar { display:flex; height:8px; margin:14px 0 8px; border-radius:4px; overflow:hidden; background:#ffffff12; } .sv-bar .ok { background:#60a5fa; } .sv-bar .said { background:var(--warning); }
+.sv-units { list-style:none; margin:0; padding:0; font:inherit; color:inherit; } .su { border-bottom:1px solid var(--line); }
+.su-head { display:grid; grid-template-columns:30px minmax(0, 1fr) auto 74px 16px; gap:10px; align-items:center; width:100%; padding:14px 6px; background:none; border:0; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+.su-head:hover { background:#ffffff08; } .simple button:focus-visible, .simple select:focus-visible { outline:2px solid #60a5fa; outline-offset:2px; }
+.su-ico { display:inline-grid; place-items:center; width:26px; height:26px; border-radius:50%; font-size:12px; font-weight:700; color:var(--t); background:color-mix(in srgb, var(--t) 15%, transparent); }
+.simple .su-name { font-weight:600; color:var(--text); margin:0; } .simple .su-word { color:var(--t); font-size:13px; margin:0; } .simple .su-ico { color:var(--t); margin:0; } .simple :is(.su-n, .su-arrow) { color:var(--mute); font-size:13px; text-align:right; margin:0; } .simple .su-arrow { font-size:18px; line-height:1; }
+.su-line { margin:-6px 6px 12px 46px; color:var(--mute); font-size:13.5px; overflow-wrap:anywhere; } .su-line.why { color:var(--t); }
+.su-body { margin:0 6px 16px 46px; } .su-body ol { list-style:none; margin:0 0 10px; padding:0; font:inherit; font-size:14px; color:var(--text); }
+.su-body li { display:grid; grid-template-columns:26px 1fr; padding:4px 0; } .su-body li span { margin:0; color:var(--mute); } .su-body .s-done, .su-body .s-verified { color:var(--mute); }
+.su-body .s-doing { font-weight:600; } .su-body .s-doing span { color:var(--good); } .su-body .s-done span { color:var(--good); } .su-body .s-verified span { color:#60a5fa; } .su-body .s-failed, .su-body .s-failed span { color:#f87171; }
+.su-body .sub { margin:0 0 10px; overflow-wrap:anywhere; }
+.simple .sv-others { margin:30px 0 0; } .sv-others h3 { font-size:15px; margin:0 0 8px; } .sv-agent { display:block; width:100%; padding:10px 6px; border:0; border-bottom:1px solid var(--line); background:none; color:var(--text); font:inherit; text-align:left; cursor:pointer; } .sv-agent span { display:block; color:var(--mute); font-size:13px; overflow-wrap:anywhere; }
+.sv-legend { margin-top:26px; } .sv-legend > button { background:none; border:0; padding:4px 0; color:#7cc4ff; font:inherit; font-size:13.5px; cursor:pointer; text-decoration:underline; } .sv-legend ul { list-style:none; margin:10px 0 0; padding:0; font-size:13.5px; color:var(--mute); } .sv-legend li { padding:5px 0; } .sv-legend b { margin:0 6px 0 8px; color:var(--text); }
+.sv-how { font:inherit; line-height:1.7; color:var(--text); padding-left:22px; } .sv-how code { background:#ffffff14; border-radius:5px; padding:2px 6px; }
+body[data-view=simple] .brand .sub { display:none; } html { background:#070c17; }
+@media (max-width:600px) { .su-head { grid-template-columns:30px minmax(0, 1fr) 16px; } .su-word { grid-column:2; grid-row:2; margin-top:-8px; } .su-n { display:none; } .su-arrow { grid-column:3; grid-row:1; } }

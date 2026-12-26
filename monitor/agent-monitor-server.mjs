@@ -8,9 +8,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { listAgents, planPhases, projectDirFor } from './agent-monitor-data.mjs';
+import { agentDetail, listAgents, planPhases, projectDirFor } from './agent-monitor-data.mjs';
 import { listSessions } from './agent-monitor-sessions.mjs';
 import { scanUsage, usageShares } from './agent-monitor-usage-share.mjs';
+import { findRuns } from './agent-monitor-runs.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = process.env.AGENT_CREW_PROJECT || process.cwd();
@@ -56,21 +57,41 @@ function currentPlan() {
 
 const STATIC = { '/monitor.css': 'text/css', '/monitor.js': 'text/javascript', '/monitor-sessions.js': 'text/javascript', '/monitor-i18n.js': 'text/javascript',
   '/monitor-org-chart.js': 'text/javascript', '/monitor-report-drawer.js': 'text/javascript', '/monitor-org-chart.css': 'text/css',
-  '/monitor-side-panels.js': 'text/javascript', '/monitor-agent-lanes.js': 'text/javascript', '/monitor-layout.css': 'text/css' };
+  '/monitor-side-panels.js': 'text/javascript', '/monitor-agent-lanes.js': 'text/javascript', '/monitor-layout.css': 'text/css',
+  '/monitor-run-report.js': 'text/javascript', '/monitor-agent-log.js': 'text/javascript', '/monitor-run-report.css': 'text/css',
+  '/monitor-simple-view.js': 'text/javascript', '/monitor-simple-view.css': 'text/css' };
+
+// The page shows full briefs, so only a browser that asked for this machine by name is answered (DNS rebinding).
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/i;
+const sendJson = (res, status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
+
+function state() {
+  const plan = currentPlan(), given = arg('plan');
+  const { sessions, agents } = collect();
+  const { runs, runId } = findRuns({ roots: [repo, ...sessions.map((x) => x.cwd)], agents, planArg: given && plan });
+  return {
+    sessions, usage: usageShares(sessions.map((x) => x.id)),
+    now: new Date().toISOString(),
+    plan: plan ? path.relative(repo, plan) : null,
+    phases: planPhases(plan),
+    runs, runId,
+    agents,
+  };
+}
+
+/** Only ids found by the transcript scan resolve; a request never becomes a file path. */
+function detail(id) {
+  return agentDetail(id) || (collect(), agentDetail(id));
+}
 
 http.createServer((req, res) => {
   try {
-    if (req.url.startsWith('/api/state')) {
-      const plan = currentPlan();
-      const { sessions, agents } = collect();
-      const body = JSON.stringify({
-        sessions, usage: usageShares(sessions.map((x) => x.id)),
-        now: new Date().toISOString(),
-        plan: plan ? path.relative(repo, plan) : null,
-        phases: planPhases(plan),
-        agents,
-      });
-      res.writeHead(200, { 'content-type': 'application/json' }).end(body);
+    if (!LOCAL_HOST.test(req.headers.host || '')) { res.writeHead(403).end(); return; }
+    if (req.method !== 'GET') { res.writeHead(405, { allow: 'GET' }).end(); return; }
+    if (req.url.startsWith('/api/state')) { sendJson(res, 200, state()); return; }
+    if (req.url.startsWith('/api/agent?')) {
+      const found = detail(new URL(req.url, 'http://localhost').searchParams.get('id'));
+      sendJson(res, found ? 200 : 404, found || { error: 'unknown agent' });
       return;
     }
     const url = req.url.split('?')[0];

@@ -18,15 +18,16 @@ function kidLines(a, kids) {
   if (!ch.length) return '';
   return `<div class="kmini">${ch.map((c) => `<div class="kline ${c.status}" data-pick="${c.id}" style="--c:${MODELS[fam(c.model)]}" title="${esc(c.description)}">
     <span class="ico">${(STATUS[c.status] || STATUS.stopped)[0]}</span>${chip(c)}<span class="t">${esc(c.description)}</span>
-    <span class="m">${tr('steps', c.toolCalls)}</span></div>${kidLines(c, kids)}`).join('')}</div>`;
+    <span class="m">${tr('uses', c.toolCalls)}</span></div>${kidLines(c, kids)}`).join('')}</div>`;
 }
 
 /** Big card for a running agent: what it is doing, for how long, how heavy. */
 function runCard(a, kids) {
-  return `<div class="ocard running${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" style="--c:${MODELS[fam(a.model)]}" title="${esc(a.description)}">
+  return `<div class="ocard ${a.status === 'quiet' ? 'quiet' : 'running'}${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" style="--c:${MODELS[fam(a.model)]}" title="${esc(a.description)}">
     <div class="top">${chip(a)}<span class="m">${sw(fam(a.model))}${span(a.startedAt)}</span></div>
     <div class="odesc">${esc(a.description)}</div>
-    <div class="m">▶ ${tr('steps', a.toolCalls)} · ${tr('readN', fmt(a.readTokens || 0))}${warnOf(a)}</div>${kidLines(a, kids)}</div>`;
+    <div class="nowline">${live(a) ? esc(nowText(a)) : ''}</div>
+    <div class="m">${STATUS[a.status][0]} ${tr('st.' + a.status)} · ${tr('uses', a.toolCalls)} · ${tr('readN', fmt(a.readTokens || 0))}${warnOf(a)}</div>${kidLines(a, kids)}</div>`;
 }
 
 /** One compact line for a finished or stopped agent. */
@@ -34,7 +35,7 @@ function row(a, kids) {
   const st = STATUS[a.status] || STATUS.stopped;
   return `<div class="owrap"><div class="orow ${a.status}${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" style="--c:${MODELS[fam(a.model)]}" title="${esc(a.description)}">
     <span class="ico">${st[0]}</span>${chip(a)}<span class="t">${esc(a.description)}${warnOf(a)}</span>
-    <span class="m">${tr('steps', a.toolCalls)} · ${fmt(a.readTokens || 0)} · ${span(a.startedAt, a.lastAt)} · ${clock(a.lastAt)}</span></div>${kidLines(a, kids)}</div>`;
+    <span class="m">${tr('uses', a.toolCalls)} · ${fmt(a.readTokens || 0)} · ${span(a.startedAt, a.lastAt)} · ${clock(a.lastAt)}</span></div>${kidLines(a, kids)}</div>`;
 }
 
 /** parent = agent whose `spawned` holds my toolUseId, else my main session. */
@@ -57,8 +58,8 @@ const byNewest = (x, y) => String(y.lastAt).localeCompare(String(x.lastAt));
 
 /** Lane of a top-level agent: running if it or any descendant runs. */
 function laneOf(a, kids) {
-  const live = (x) => x.status === 'running' || (kids.get(x.id) || []).some(live);
-  return live(a) ? 'running' : a.status === 'stopped' ? 'stopped' : 'finished';
+  const busy = (x) => live(x) || (kids.get(x.id) || []).some(busy);
+  return busy(a) ? 'running' : a.status === 'stopped' ? 'stopped' : 'finished';
 }
 
 function lanes(id, top, kids) {
@@ -81,7 +82,8 @@ function lanes(id, top, kids) {
 function sessionHead(s, u, mine, open_) {
   const [cls, label] = sessStatus(s.status), f = fam(s.model);
   const n = (k) => mine.filter((a) => a.status === k).length, read = mine.reduce((t, a) => t + (a.readTokens || 0), 0);
-  const counts = [n('running') && `<span class="n-run">▶ ${n('running')} ${tr('st.running')}</span>`, n('stopped') && `<span class="n-stop">■ ${n('stopped')} ${tr('st.stopped')}</span>`,
+  const counts = [n('running') && `<span class="n-run">▶ ${n('running')} ${tr('st.running')}</span>`,
+    n('quiet') && `<span class="n-quiet">… ${n('quiet')} ${tr('st.quiet')}</span>`, n('stopped') && `<span class="n-stop">■ ${n('stopped')} ${tr('st.stopped')}</span>`,
     n('finished') && `<span>✓ ${n('finished')} ${tr('st.finished')}</span>`, `<span>${tr('readN', fmt(read))}</span>`].filter(Boolean).join('');
   return `<div class="shead" data-toggle="${s.id}" style="--c:${MODELS[f]}">
     <span class="caret">${open_ ? '▾' : '▸'}</span>
@@ -93,7 +95,7 @@ function sessionHead(s, u, mine, open_) {
 /** HTML for list mode: every session that has shown agents, running sessions first. */
 function renderLanes(st, shown) {
   const { kids, roots, byId } = buildForest(st, shown);
-  const mineOf = (id) => shown.filter((a) => a.session === id), running = (id) => mineOf(id).some((a) => a.status === 'running');
+  const mineOf = (id) => shown.filter((a) => a.session === id), running = (id) => mineOf(id).some(live);
   const newest = (id) => Math.max(...mineOf(id).map((a) => Date.parse(a.lastAt) || 0));
   const order = [...roots.keys()].sort((x, y) => running(y) - running(x) || newest(y) - newest(x));
   return order.map((id) => {

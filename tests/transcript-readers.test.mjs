@@ -45,10 +45,10 @@ test('listAgents returns agents touched in the window, newest first, skipping ol
   assert.deepEqual(times, [...times].sort().reverse());
 });
 
-test('status: finished on end_turn, stopped when cut off, running when written in the last 90 s', () => {
+test('status: finished on end_turn, quiet when cut off and silent, running when written in the last 10 min', () => {
   const a = byId();
   assert.equal(a.done.status, 'finished');
-  assert.equal(a.cut.status, 'stopped');
+  assert.equal(a.cut.status, 'quiet');
   assert.equal(a.live.status, 'running');
 });
 

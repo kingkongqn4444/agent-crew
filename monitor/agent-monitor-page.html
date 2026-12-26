@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="/monitor.css">
 <link rel="stylesheet" href="/monitor-layout.css">
 <link rel="stylesheet" href="/monitor-org-chart.css">
+<link rel="stylesheet" href="/monitor-run-report.css">
+<link rel="stylesheet" href="/monitor-simple-view.css">
 </head>
 <body>
 <header class="top">
@@ -14,38 +16,43 @@
     <div><h1>Agent Dashboard</h1><span class="sub" id="plan"></span></div></div>
   <div class="ctl">
     <span id="health" class="health"></span>
+    <span class="seg" id="viewMode"><button data-view="simple" data-i18n="viewSimple"></button><button data-view="full" data-i18n="viewFull"></button></span>
     <span class="seg lang" id="lang"><button data-lang="en">EN</button><button data-lang="vi">VI</button></span>
     <span class="pillctl" data-i18n-title="autoRefreshTip"><span data-i18n="autoRefresh"></span><span id="stamp"></span></span>
     <label class="pillctl"><span data-i18n="window"></span> <select id="win"><option value="3"></option><option value="6" selected></option><option value="24"></option></select></label>
   </div>
 </header>
+<main class="simple" id="simple"><div id="svTop"></div><div id="svBody"></div></main>
 <div class="shell">
   <nav class="side"><div id="nav"></div><h4 data-i18n="crewList"></h4><div id="crews"></div></nav>
-  <main class="mid">
+  <div class="mid">
+    <section class="card report" id="report">
+      <div class="card-h"><h2 data-i18n="rr.title"></h2><select id="runPick" data-i18n-title="rr.pick" hidden></select></div>
+      <div id="runBody"></div>
+    </section>
     <section class="tiles" id="tiles"></section>
     <section class="card map-card">
       <div class="card-h"><h2><span data-i18n="mapTitle"></span> <span class="sub" id="orgSum"></span></h2>
         <div class="seg" id="mode"><button data-mode="map" data-i18n="modeMap"></button><button data-mode="list" data-i18n="modeList"></button></div></div>
       <div id="org"></div>
     </section>
-    <section class="two">
-      <div class="card"><div class="card-h"><h2><span data-i18n="queueTitle"></span> <span class="sub" id="planName"></span></h2></div><div id="queue"></div></div>
-      <div class="card"><div class="card-h"><h2><span data-i18n="doneTitle"></span> <span class="sub" id="doneSum"></span></h2></div><div id="done"></div></div>
-    </section>
-  </main>
+    <section class="card"><div class="card-h"><h2><span data-i18n="doneTitle"></span> <span class="sub" id="doneSum"></span></h2></div><div id="done"></div></section>
+  </div>
   <aside class="right">
     <section class="card"><div class="card-h"><h2 data-i18n="detailTitle"></h2></div><div id="detail"></div></section>
     <section class="card"><div class="card-h"><h2 data-i18n="feedTitle"></h2></div><div id="feed"></div><button class="wide" id="toLog" data-i18n="toLog"></button></section>
   </aside>
 </div>
 <div id="log" class="lower">
+  <section class="card"><h2><span data-i18n="agentsTitle"></span> <span class="sub" data-i18n="agentsHint"></span></h2><div id="agents"></div></section>
   <section class="card"><h2><span data-i18n="sessTitle"></span> <span class="sub" id="sessSum"></span></h2><div id="sessions"></div></section>
+  <details id="stats" class="stats"><summary data-i18n="statsTitle"></summary>
   <section class="card" id="wasteCard" hidden><h2><span data-i18n="wasteTitle"></span> <span class="sub" data-i18n="wasteHint"></span></h2><p class="sub" id="wasteSum"></p><ul class="waste" id="waste"></ul></section>
   <section class="grid2">
     <div class="card"><h2><span data-i18n="tlTitle"></span> <span class="legend" id="legend"></span></h2><div id="timeline"></div></div>
     <div class="card"><h2 data-i18n="byModelTitle"></h2><div id="byModel"></div><h2 class="mt" data-i18n="ctxTitle"></h2><div id="ctxBars"></div></div>
   </section>
-  <section class="card"><h2><span data-i18n="agentsTitle"></span> <span class="sub" data-i18n="agentsHint"></span></h2><div id="agents"></div></section>
+  </details>
 </div>
 <aside id="drawer" class="drawer" hidden></aside><div id="drawerShade" class="shade" hidden></div>
 <div id="tip" class="tip" hidden></div>
@@ -55,6 +62,9 @@
 <script src="/monitor-side-panels.js"></script>
 <script src="/monitor-agent-lanes.js"></script>
 <script src="/monitor-org-chart.js"></script>
+<script src="/monitor-run-report.js"></script>
+<script src="/monitor-simple-view.js"></script>
+<script src="/monitor-agent-log.js"></script>
 <script src="/monitor-report-drawer.js"></script>
 </body>
 </html>

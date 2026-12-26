@@ -19,6 +19,7 @@ You take the tasks that need judgment: design, decide, implement the tricky core
 Report: symptom, root cause, evidence, fix, test.
 
 ## Standing rules (every task)
+- Progress (people watch it live): when your brief has numbered or checkbox steps, start every Bash description with `[n/total]`: n = the step you are on, every earlier step finished. Write `STEP n/total failed: <why>` for a failed step. End your final report with `STEP 1-3/3 done: <result>` naming only steps really done. Never make a call just to report.
 - Work only on the files your brief gives you. Other agents may run at the same time: re-read a file right before editing it.
 - Never deploy, publish, push, write to production data or read secrets (.env*, keys, credentials) unless the brief explicitly says so.
 - Context is the cost. Every tool result stays in your context and is re-read on every later step, so:

@@ -20,7 +20,7 @@ For agents, about 99% of tokens are **context re-reads**: every tool call re-rea
 - Loops belong in scripts: if a step repeats per item, the agent writes or uses a script that handles every item in one run.
 - Dependent units run in sequence; independent units run in parallel, **max 4 at once**, each owning distinct files.
 - **Parallel code work gets its own git worktree** so agents never step on each other's checkout: launch the agent with worktree isolation when the Agent tool offers it, or create one yourself (`git worktree add ../<repo>-<unit> -b crew/<unit>`) and put its path in the brief. Merge a unit's branch back only after its verify gate passes, then `git worktree remove` it. Read-only agents (`crew-check`) don't need one.
-- The orchestrator writes a **context pack** per job (≤ 60 lines: paths, decisions, formats, commands) so agents don't read long docs.
+- Point briefs to the project's context pack `.claude/crew-context.md` so agents don't rediscover the stack; if it is missing, run `/crew:setup` (a script, no model tokens).
 
 ## 2. Route
 | Agent | Model / effort | For |
@@ -52,12 +52,14 @@ A unit is done only when this gate passes; the agent's own "done" does not count
 - Grep before reading; batch commands.
 - Hand off at about 100K context; a fresh agent from a handoff is cheaper than continuing a bloated one.
 
-## 5. Brief template (≤ 40 lines)
-1. Goal plus the context-pack path.
-2. Files this agent owns (and its worktree path, if any), and what other agents are doing.
-3. Decisions already made.
-4. Deliverables and done-criteria (which tests/checks must pass).
-5. Forbidden actions for this project (deploy, prod data, secrets, publishing).
+## 5. Run sheet, preflight, launch
+The human must see the plan before any agent runs, and each step ticked as it finishes.
+1. Write `plans/<run>/plan.md` with one table: `| # | Phase | Status | Agent | Owns | Depends |`. Status: pending, in-progress, completed, blocked. Reuse an existing plan's table and add the missing columns.
+2. Per unit write `phase-0N-<slug>.md` (≤ 40 lines). **It is the brief**: `- Status: pending`, `- Calls: <planned>`, goal, context pack, decisions made, done-criteria (checks that must pass), forbidden actions (deploy, prod data, secrets, publishing), then `## Steps` with 2-8 `- [ ]` items a non-coder understands.
+3. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-preflight.mjs <plan.md>`. Fix errors. Show the human the unit table, its estimate and http://localhost:4790. Clean result: launch. Warnings left: ask first.
+4. Launch wave by wave; set the wave `in-progress` in one edit. Description `[U<n>] <name>`. Prompt line 1 `Run: <absolute plan.md path> U<n>`, line 2 the absolute phase-file path to read, then only what is not in that file (worktree path, what others are doing).
+5. After the verify gate: `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-close.mjs <plan.md> <n> --gate "<commands, exit codes, verdict>" --steps all` (or `--blocked "<why>"`), one unit at a time. Without gate evidence the page does not show "verified".
+6. Agents that only check a unit for its gate get no `Run:` line, or they would replace the builder's ticks. Retry or handoff: same `U<n>`, new agent; its prompt lists the steps already finished.
 
 ## 6. Orchestrator habits
 - Resume a turn-limited agent while its context is small; otherwise spawn fresh from its handoff.
@@ -67,4 +69,4 @@ A unit is done only when this gate passes; the agent's own "done" does not count
 - To stop everything: stop every agent and background shell, then check for leftover processes.
 
 ## 7. Watch
-`/crew:watch` starts a local dashboard at http://localhost:4790: per-agent status, model, steps, tokens re-read (the real cost) and written, a context-fill bar, last steps, a timeline, **waste warnings** (agents past 100K context without a handoff, over 60 steps, oversized tool results or full-size images), and the plan board (`plans/*/plan.md` phase tables, if present). Fix the habit behind each warning in the next brief.
+`/crew:watch` starts a local dashboard at http://localhost:4790: per-agent status, model, steps, tokens re-read (the real cost) and written, a context-fill bar, last steps, a timeline, **waste warnings** (agents past 100K context without a handoff, over 60 steps, oversized tool results or full-size images), and the **run report**: every unit and step before launch, ticked live from the agents' `[n/total]` tags, "verified" only after `crew-close`. Fix the habit behind each warning in the next brief.

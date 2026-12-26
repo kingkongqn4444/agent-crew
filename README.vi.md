@@ -6,9 +6,9 @@
 
 Plugin Claude Code giúp chạy nhiều agent nền **rẻ** mà không mất chất lượng hay tốc độ. Gồm 5 agent theo vai trò (đã chọn sẵn model và mức suy nghĩ), skill điều phối có bước kiểm tra trước khi báo xong, 2 script tiết kiệm token, hook nhắc luật sống sót qua compact, và trang theo dõi agent chạy trên máy (tiếng Anh và tiếng Việt).
 
-![Trang theo dõi agent: agent đang chạy, bản đồ tác vụ, hàng đợi (dữ liệu mẫu)](docs/dashboard.gif)
+![Chế độ đơn giản: mỗi việc một dòng, đang làm gì, chỗ nào cần xem (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
 
-<sub>Quay bằng dữ liệu mẫu · [Video HD](docs/dashboard.mp4) · Bấm **VI** trên đầu trang để chuyển sang tiếng Việt.</sub>
+<sub>Dữ liệu mẫu · Bấm **VI** trên đầu trang để chuyển sang tiếng Việt.</sub>
 
 ---
 
@@ -27,7 +27,7 @@ Plugin Claude Code giúp chạy nhiều agent nền **rẻ** mà không mất ch
 ---
 
 ## Vì sao tiết kiệm token
-Đo trên một dự án thật (36 agent): **khoảng 99% token là đọc lại ngữ cảnh**, 1,09 tỷ token đọc lại so với 5,4 triệu token viết ra. Mỗi lần gọi tool, agent đọc lại toàn bộ hội thoại, nên chi phí ≈ *số bước × độ dài ngữ cảnh*. Agent chạy dài, log lệnh dài và ảnh cỡ lớn là tốn nhất.
+Đo trên máy của một lập trình viên (746 agent, 30 ngày tính đến 26/12/2026, mỗi lượt trả lời chỉ đếm một lần): **khoảng 99% token là đọc lại ngữ cảnh**, 3,4 tỷ token đọc lại so với 27 triệu token viết ra. Mỗi lần gọi tool, agent đọc lại toàn bộ hội thoại, nên chi phí ≈ *số bước × độ dài ngữ cảnh*. Agent chạy dài, log lệnh dài và ảnh cỡ lớn là tốn nhất.
 
 | Cách giảm | Làm thế nào |
 |---|---|
@@ -56,9 +56,13 @@ Agent nào cũng có sẵn luật: lệnh ồn chạy qua `quiet-run.sh`, ảnh 
 ### Skill `go` (`/crew:go`)
 1. **Chia việc**: mỗi agent một kết quả, ≤ 60 lần gọi tool; việc độc lập chạy song song (tối đa 4, mỗi agent giữ file riêng, **mỗi agent viết code có git worktree riêng**, chỉ gộp lại khi đã qua bước kiểm tra).
 2. **Giao việc**: chọn agent rẻ nhất làm được (bảng trên).
-3. **Bước kiểm tra**: chỉ tính xong khi `crew-run` cho thấy kiểm tra đều qua (kèm exit code), việc code có bằng chứng test đỏ rồi xanh, và với thay đổi giao diện hoặc diff rủi ro thì `crew-check` qua cả hai lớp soát. Agent tự nói "xong" không tính.
-4. **Chỉ nâng model khi thất bại**: Haiku hỏng 2 lần thì chuyển Sonnet; Sonnet hỏng 2 lần thì chuyển `crew-arch`.
-5. **Báo một lần** mỗi đợt, kèm lệnh, exit code và kết luận soát.
+3. **Báo cáo trước khi chạy**: kế hoạch được ghi ra `plans/<lần chạy>/plan.md`, mỗi việc có đề bài ngắn gồm 2 đến 8 bước. Một script kiểm tra trước: thiếu bước, quá 60 lần gọi tool, hai việc chạy song song cùng sửa một file, quá 4 agent một lúc. Script cũng ước tính token từ lịch sử agent của chính bạn, luôn kèm số mẫu. Đạt thì chạy luôn, có cảnh báo thì hỏi trước.
+4. **Bước kiểm tra**: chỉ tính xong khi `crew-run` cho thấy kiểm tra đều qua (kèm exit code), việc code có bằng chứng test đỏ rồi xanh, và với thay đổi giao diện hoặc diff rủi ro thì `crew-check` qua cả hai lớp soát. Agent tự nói "xong" không tính; bằng chứng đạt được ghi lại bằng `crew-close.mjs`.
+5. **Chỉ nâng model khi thất bại**: Haiku hỏng 2 lần thì chuyển Sonnet; Sonnet hỏng 2 lần thì chuyển `crew-arch`.
+6. **Báo một lần** mỗi đợt, kèm lệnh, exit code và kết luận soát.
+
+### Thiết lập project (`/crew:setup`)
+Một script tự nhận ra stack, trình quản lý gói, lệnh test/build/lint/typecheck và các thư mục chính, rồi ghi vào `.claude/crew-context.md`. Đề bài trỏ tới file này nên agent không tốn bước dò lại project. Phần dò không dùng token của model. Script chỉ đọc một danh sách file cấu hình cố định, không đọc `.env` hay nội dung script. Bạn có thể thêm luật riêng ở cuối file: đã sửa thì setup không bao giờ ghi đè.
 
 ### Hook SessionStart
 In 4 dòng nhắc luật giao việc lúc mở phiên, `/clear` và sau compact. Tắt bằng `CREW_HOOK=off`.
@@ -86,6 +90,7 @@ Rồi mở lại Claude Code.
 | Gõ | Làm gì |
 |---|---|
 | `/crew:go <việc cần làm>` | Chia việc lớn cho cả đội, tự chọn model rẻ nhất phù hợp, xong báo một lần |
+| `/crew:setup` | Chạy một lần mỗi project: ghi stack và lệnh test/build cho agent dùng chung |
 | `/crew:watch` | Mở trang theo dõi agent |
 | "dùng crew-dev …" | Viết code theo yêu cầu (Sonnet) |
 | "dùng crew-run …" | Chạy test, sửa lỗi dễ, dọn file (Haiku, rẻ nhất) |
@@ -98,14 +103,32 @@ Ví dụ: `/crew:go làm trang thanh toán theo docs/payment-plan.md, có test`
 ## Trang theo dõi
 `/crew:watch` chạy một server Node nhỏ ở **127.0.0.1:4790** và mở trang. Trang tự cập nhật mỗi 3 giây, xem được mọi project Claude Code trên máy.
 
+Trang có hai chế độ, chuyển ở đầu trang (trình duyệt nhớ lựa chọn, hoặc dùng `?view=simple` / `?view=full`):
+- **Đơn giản** (mặc định): một cột. Một câu cho biết công việc đang tới đâu, bên dưới mỗi việc một dòng. Việc đang chạy hoặc đang kẹt được mở sẵn; bấm vào việc khác để xem các bước, hoặc bấm *Xem agent đã làm gì* để đọc nhật ký.
+- **Chi tiết**: toàn bộ phần dưới đây, dành cho ai cần xem token, dòng thời gian và nhiều phiên cùng lúc. [Video bản cũ](docs/dashboard.mp4).
+
 - **Đầu trang**: đèn trạng thái (xanh: ổn định, vàng: có agent dừng giữa chừng, đỏ: mất kết nối server); nút **EN / VI** (trình duyệt nhớ lựa chọn, hoặc dùng `?lang=vi`; mặc định tiếng Anh); khung giờ 3, 6 hoặc 24 giờ.
-- **Cột trái**: lọc theo trạng thái (tất cả, đang chạy, đã dừng, đã xong, có cảnh báo); **danh sách crew** là các phiên Claude chính nhóm theo project, chỉ hiện phiên có gọi agent hoặc đang làm. Bấm một phiên để cả trang chỉ hiện phiên đó.
-- **Giữa**: ô số liệu (tổng, đang chạy, đã dừng, đã xong, tiến độ chung, giới hạn tài khoản 5 giờ / tuần); **bản đồ điều phối** (phiên chính nối dây tới các thẻ agent, dây đang chạy có hiệu ứng chảy, thẻ ghi vai trò, model, thời gian, số bước, token đọc và thanh số bước trên ngưỡng 60); chế độ **Danh sách** chia làn đang chạy / đã dừng / xong, agent con thụt vào dưới agent cha; **hàng đợi kế hoạch** từ `plans/*/plan.md` mới nhất; danh sách **đã xong**.
-- **Cột phải**: **chi tiết tác vụ** (số bước, token, ngữ cảnh, giờ bắt đầu, cảnh báo, 5 bước gần nhất, nút xem báo cáo đầy đủ); **hoạt động gần đây**.
-- **Nhật ký chi tiết** (cuộn xuống): phiên chính trong 30 phút qua kèm ước tính % giới hạn; **cảnh báo lãng phí token** (quá 100K không bàn giao, quá 60 bước, 3+ kết quả lệnh dài, 2+ ảnh cỡ lớn) xếp theo token đọc lại; dòng thời gian; token viết theo model; ngữ cảnh agent đang chạy.
+- **Cột trái**: lọc theo trạng thái (tất cả, đang chạy, im lặng, đã dừng, đã xong, có cảnh báo); **danh sách crew** là các phiên Claude chính nhóm theo project, chỉ hiện phiên có gọi agent hoặc đang làm. Bấm một phiên để cả trang chỉ hiện phiên đó.
+- **Giữa**: **báo cáo lần chạy** hiện kế hoạch *trước khi* agent chạy, mỗi việc có agent, file, token ước tính và các bước, bước được tick ngay trong lúc agent làm, kèm dòng "đang làm gì"; ô số liệu (tổng, đang chạy, im lặng, đã dừng, đã xong, token đọc lại, giới hạn tài khoản 5 giờ / tuần); **bản đồ điều phối** (phiên chính nối dây tới các thẻ agent, dây đang chạy có hiệu ứng chảy, thẻ ghi vai trò, model, thời gian, lượt công cụ, token đọc và thanh lượt công cụ trên ngưỡng 60); chế độ **Danh sách** chia làn đang chạy / im lặng / đã dừng / xong, agent con thụt vào dưới agent cha; danh sách **đã xong**.
+- **Cột phải**: **chi tiết tác vụ** (lượt công cụ, token, ngữ cảnh, giờ bắt đầu, cảnh báo, 5 thao tác gần nhất); **nhật ký agent** ghi bằng lời dễ hiểu, gom theo từng bước, lỗi đưa lên đầu, kèm tab đề bài, báo cáo cuối và dữ liệu thô; **hoạt động gần đây**.
+- **Từng agent đã làm gì** (cuộn xuống): mỗi agent một dòng gồm trạng thái, tin nhắn gần nhất và thời gian chạy; bấm vào để đọc nhật ký. Token, model và dòng thời gian nằm trong mục **Số liệu kỹ thuật** gập sẵn.
+- **Phiên chính và cảnh báo**: phiên chính trong 30 phút qua kèm ước tính % giới hạn; **cảnh báo lãng phí token** (quá 100K không bàn giao, quá 60 bước, 3+ kết quả lệnh dài, 2+ ảnh cỡ lớn) xếp theo token đọc lại; dòng thời gian; token viết theo model; ngữ cảnh agent đang chạy.
 
 **Ý nghĩa các con số**
-- *Thanh % trên thẻ* là số bước đã dùng trên ngưỡng 60, không phải % công việc.
+- *Trạng thái bước* lấy từ agent và bước kiểm tra, không đoán:
+
+  | Trạng thái | Nghĩa |
+  |---|---|
+  | chưa làm | Chưa có báo cáo |
+  | đang làm | Bước mà agent nói đang làm |
+  | agent báo xong | Agent đã qua bước đó hoặc báo xong, chưa ai kiểm tra |
+  | đã kiểm chứng | Việc đã qua bước kiểm tra và có ghi bằng chứng |
+  | lỗi / kẹt | Agent báo lỗi, hoặc việc bị chặn |
+
+  Agent báo tiến độ bằng cách ghi `[3/5]` ở đầu mô tả lệnh vốn đã phải viết, nên gần như không tốn thêm token. Agent không ghi thì trang chỉ hiện hoạt động, không tự tính tiến độ.
+- *Im lặng* nghĩa là 10 phút không có gì mới: có thể đang chạy lệnh dài, cũng có thể đã chết; trang ghi rõ đang chờ gì. *Đã dừng* chỉ hiện khi Claude Code báo agent bị tắt hoặc lỗi.
+- *Không rõ kết quả* ở lần chạy test nghĩa là exit code bị che, ví dụ `npm test | tail`.
+- *Thanh trên thẻ* là lượt công cụ đã dùng trên ngưỡng 60, không phải % công việc.
 - *Token đọc* là phần đọc lại ngữ cảnh, chi phí thật; *token viết* là phần agent viết ra.
 - *Giới hạn tài khoản* lấy từ file cache (`ck-usage-limits-cache.json` trong thư mục tạm) do hook status line ghi. Không có file này thì trang hiện tỷ lệ dùng của từng phiên trên máy. Trang không gọi API nào.
 
@@ -114,7 +137,7 @@ Ví dụ: `/crew:go làm trang thanh toán theo docs/payment-plan.md, có test`
 |---|---|---|
 | `--port` | `4790` | Cổng (luôn 127.0.0.1) |
 | `--hours` | `24` | Đọc transcript trong bao nhiêu giờ |
-| `--plan` | `plans/*/plan.md` mới nhất | File kế hoạch cho hàng đợi |
+| `--plan` | kế hoạch đang chạy, nếu không thì `plans/*/plan.md` mới nhất | File kế hoạch cho báo cáo lần chạy |
 | `--only-this-project` | tắt | Chỉ đọc project hiện tại |
 
 ## Script tiết kiệm token
@@ -144,7 +167,7 @@ Trang theo dõi chỉ đọc transcript cục bộ của Claude Code (`~/.claude
 - **Giới hạn tài khoản hiện "?"**: không tìm thấy file cache, trang hiện tỷ lệ theo phiên thay thế.
 
 ## Kiểm thử
-Bộ test 60 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
+Bộ test 170 ca chạy bằng test runner có sẵn của Node, không cần cài gì:
 ```bash
 npm test
 ```

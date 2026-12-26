@@ -99,3 +99,21 @@ test('the go skill isolates parallel code agents in git worktrees and asks for t
 test('every agent must bound its waits and stop its background shells before reporting', () => {
   for (const name of Object.keys(AGENTS)) assert.match(read(`agents/${name}.md`), /Never wait without a limit[\s\S]*stop your own background shells/, name);
 });
+
+test('all 5 agents carry the identical progress rule that the dashboard parses', () => {
+  const rules = Object.keys(AGENTS).map((name) => read(`agents/${name}.md`).match(/^- Progress .*$/m)?.[0]);
+  assert.ok(rules[0]);
+  assert.equal(new Set(rules).size, 1);
+  assert.match(rules[0], /`\[n\/total\]`[\s\S]*`STEP n\/total failed: /);
+});
+
+test('the go skill writes a run sheet, runs preflight before launch, records the gate, and stays short', () => {
+  const skill = read('skills/go/SKILL.md');
+  for (const s of ['crew-preflight.mjs', 'crew-close.mjs']) {
+    assert.match(skill, new RegExp(s));
+    assert.ok(fs.existsSync(path.join(ROOT, 'scripts', s)), s);
+  }
+  assert.match(skill, /Run: <absolute plan\.md path> U<n>/);
+  assert.match(skill, /\| # \| Phase \| Status \| Agent \| Owns \| Depends \|/);
+  assert.ok(skill.split('\n').length <= 77);
+});

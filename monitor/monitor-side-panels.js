@@ -1,8 +1,8 @@
 // Dashboard shell around the map: health pill, left nav (status filter + crew/session list), stat tiles,
-// plan queue, finished list, selected-agent detail and recent-activity feed. Owns the shared view state and all clicks.
+// finished list, selected-agent detail and recent-activity feed. Owns the shared view state and all clicks.
 // Loaded after monitor.js; uses its helpers (esc, fmt, fam, $, MODELS, STATUS, sw, clock, chip, warnOf, span, stepPct, BOT).
 const view = { status: 'all', session: null, mode: 'map', selected: null, more: new Set() };
-const NAV = [['all', '◎'], ['running', '●'], ['stopped', '■'], ['finished', '✓'], ['warn', '⚠']]; // labels: tr('nav.*')
+const NAV = [['all', '◎'], ['running', '●'], ['quiet', '…'], ['stopped', '■'], ['finished', '✓'], ['warn', '⚠']]; // labels: tr('nav.*')
 const matches = (a, s) => s === 'all' || (s === 'warn' ? a.warnings?.length > 0 : a.status === s);
 const PREVIEW = 6;
 const bar = (p, over) => `<div class="bar${over ? ' over' : ''}"><i style="width:${Math.min(100, Math.max(0, p))}%"></i></div>`;
@@ -27,7 +27,7 @@ function crewRows(st, inWin) {
   return [...byId.values()].map((s) => {
     const mine = inWin.filter((a) => a.session === s.id);
     return { s, n: mine.length, run: mine.filter((a) => a.status === 'running').length,
-      live: s.status === 'running' || mine.some((a) => a.status === 'running'), t: Math.max(Date.parse(s.lastAt) || 0, ...mine.map((a) => Date.parse(a.lastAt) || 0)) };
+      live: s.status === 'running' || mine.some(live), t: Math.max(Date.parse(s.lastAt) || 0, ...mine.map((a) => Date.parse(a.lastAt) || 0)) };
   }).sort((x, y) => y.live - x.live || y.t - x.t);
 }
 
@@ -45,41 +45,30 @@ function renderCrews(st, inWin, t0) {
 
 function renderTiles(st, scoped) {
   const n = (k) => scoped.filter((a) => a.status === k).length, done = n('finished');
-  const p = scoped.length ? Math.round((done / scoped.length) * 100) : 0, read = scoped.reduce((t, a) => t + (a.readTokens || 0), 0);
+  const read = scoped.reduce((t, a) => t + (a.readTokens || 0), 0);
   const tile = (cls, ic, k, v) => `<div class="tile ${cls}"><span class="ic">${ic}</span><div><div class="k">${k}</div><div class="v">${v}</div></div></div>`;
-  const ring = `<svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18"/><circle class="on" cx="22" cy="22" r="18" stroke-dasharray="${(p / 100) * 113.1} 113.1"/></svg>`;
   const acc = st.usage?.account || {}, ub = (k, v) => `<div class="ub"><span>${k}</span>${bar(v ?? 0, v >= 80)}<b>${pct(v)}</b></div>`;
   $('tiles').innerHTML = tile('all', '▷', tr('totalAgents'), scoped.length) + tile('run', '▶', tr('nav.running'), n('running'))
-    + tile('stop', '■', tr('nav.stopped'), n('stopped')) + tile('done', '✓', tr('nav.finished'), done)
-    + `<div class="tile prog">${ring}<div><div class="k">${tr('progress', p)}</div><div class="v">${fmt(read)} <small>${tr('readSmall')}</small></div></div></div>`
+    + tile('quiet', '…', tr('nav.quiet'), n('quiet')) + tile('stop', '■', tr('nav.stopped'), n('stopped')) + tile('done', '✓', tr('nav.finished'), done) + tile('read', '⛁', tr('readTile'), fmt(read))
     + `<div class="tile usage"><div class="k">${tr('acctLimit')}</div>${ub(tr('h5'), acc.five)}${ub(tr('week'), acc.week)}</div>`;
-}
-
-function renderQueue(st) {
-  const ORDER = { 'in-progress': 0, blocked: 1, pending: 2 }, ICO = { 'in-progress': '▶', blocked: '⛔', pending: '◷' };
-  const open_ = (st.phases || []).filter((p) => p.status !== 'completed').sort((x, y) => ORDER[x.status] - ORDER[y.status] || x.n - y.n);
-  $('planName').textContent = st.plan ? `(${tr('nItems', open_.length)}) · ${st.plan.replace(/\/plan\.md$/, '')}` : '';
-  $('queue').innerHTML = open_.length ? `<div class="qlist">${cut('queue', open_).map((p) => `<div class="qrow ${p.status}"><span class="qi">${ICO[p.status]}</span>
-      <span class="pn">P${p.n}</span><span class="t">${esc(p.name)}</span><span class="m">${tr('q.' + p.status)}</span></div>`).join('')}</div>${moreBtn('queue', open_.length)}`
-    : `<p class="sub">${tr(st.plan ? 'planDone' : 'noPlan')}</p>`;
 }
 
 function renderDone(scoped) {
   const done = scoped.filter((a) => a.status === 'finished').sort((x, y) => String(y.lastAt).localeCompare(String(x.lastAt)));
   $('doneSum').textContent = `(${tr('nTasks', done.length)})`;
   $('done').innerHTML = done.length ? `<div class="qlist">${cut('done', done).map((a) => `<div class="qrow pick${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" title="${esc(a.description)}">
-      <span class="qi ok">✓</span>${chip(a)}<span class="t">${esc(a.description)}${warnOf(a)}</span><span class="m">${tr('steps', a.toolCalls)} · ${clock(a.lastAt)}</span></div>`).join('')}</div>${moreBtn('done', done.length)}`
+      <span class="qi ok">✓</span>${chip(a)}<span class="t">${esc(a.description)}${warnOf(a)}</span><span class="m">${tr('uses', a.toolCalls)} · ${clock(a.lastAt)}</span></div>`).join('')}</div>${moreBtn('done', done.length)}`
     : `<p class="sub">${tr('noDone')}</p>`;
 }
 
 function renderDetail(scoped) {
-  const a = scoped.find((x) => x.id === view.selected) || scoped.find((x) => x.status === 'running') || scoped[0];
+  const a = scoped.find((x) => x.id === view.selected) || scoped.find(live) || scoped[0];
   if (!a) { $('detail').innerHTML = `<p class="sub">${tr('pickTask')}</p>`; return; }
-  const f = fam(a.model), run = a.status === 'running', p = stepPct(a), ctx = Math.min(100, a.context / 2000);
+  const f = fam(a.model), run = live(a), p = stepPct(a), ctx = Math.min(100, a.context / 2000);
   $('detail').innerHTML = `<div class="dt-title">${esc(a.description)}</div>
     <div class="dt-row" style="--c:${MODELS[f]}">${chip(a)}<span class="m">${sw(f)}${esc((a.model || '').replace('claude-', ''))}</span>${badge(a.status)}</div>
-    <div class="dt-prog">${bar(p, p > 100)}<b>${p}%</b></div>
-    <dl class="facts2"><dt>${tr('Steps')}</dt><dd>${a.toolCalls} / ${STEP_BUDGET}</dd><dt>${tr('Tokens')}</dt><dd>${tr('rw', fmt(a.readTokens || 0), fmt(a.outTokens))}</dd>
+    <div class="dt-prog">${bar(p, p > 100)}<b>${tr('calls', a.toolCalls, STEP_BUDGET)}</b></div>
+    <dl class="facts2"><dt>${tr('Tokens')}</dt><dd>${tr('rw', fmt(a.readTokens || 0), fmt(a.outTokens))}</dd>
       <dt>${tr('Ctx')}</dt><dd>${fmt(a.context)} / 200K ${bar(ctx, ctx >= 60)}</dd>
       <dt>${tr('started')}</dt><dd>${clock(a.startedAt)}</dd><dt>${tr(run ? 'ranFor' : 'ended')}</dt><dd>${run ? span(a.startedAt) : `${clock(a.lastAt)} (${span(a.startedAt, a.lastAt)})`}</dd></dl>
     ${a.warnings?.length ? `<div class="dr-warn">${a.warnings.map((w) => `<div>⚠ ${esc(wt(w))}</div>`).join('')}</div>` : ''}
@@ -91,7 +80,7 @@ function renderFeed(scoped) {
   const ev = [];
   scoped.forEach((a) => {
     if (a.startedAt) ev.push({ t: a.startedAt, cls: 'start', ico: '▶', what: tr('ev.start'), a });
-    if (a.status !== 'running' && a.lastAt) ev.push({ t: a.lastAt, cls: a.status, ico: a.status === 'finished' ? '✓' : '■', what: tr(a.status === 'finished' ? 'ev.done' : 'ev.stop'), a });
+    if (!live(a) && a.lastAt) ev.push({ t: a.lastAt, cls: a.status, ico: a.status === 'finished' ? '✓' : '■', what: tr(a.status === 'finished' ? 'ev.done' : 'ev.stop'), a });
   });
   ev.sort((x, y) => String(y.t).localeCompare(String(x.t)));
   $('feed').innerHTML = ev.slice(0, 7).map((e) => `<div class="ev ${e.cls}" data-pick="${e.a.id}"><span class="tm">${clock(e.t)}</span><span class="eic">${e.ico}</span>
@@ -103,7 +92,7 @@ function renderShell(st, inWin, t0) {
   if (view.session && !inWin.some((a) => a.session === view.session) && !(st.sessions || []).some((x) => x.id === view.session)) view.session = null;
   const scoped = view.session ? inWin.filter((a) => a.session === view.session) : inWin, shown = scoped.filter((a) => matches(a, view.status));
   health(inWin.filter((a) => a.status === 'stopped').length);
-  renderNav(scoped); renderCrews(st, inWin, t0); renderTiles(st, scoped); renderQueue(st); renderDone(scoped); renderDetail(shown.length ? shown : scoped); renderFeed(scoped);
+  renderNav(scoped); renderCrews(st, inWin, t0); renderTiles(st, scoped); renderDone(scoped); renderDetail(shown.length ? shown : scoped); renderFeed(scoped);
   return { scoped, shown };
 }
 

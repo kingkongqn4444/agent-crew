@@ -2,7 +2,7 @@
 // (waste warnings, agent timeline, tokens per model, context bars, agent detail list).
 // The top shell (nav, tiles, map, queue, detail, feed) lives in monitor-side-panels.js / monitor-org-chart.js.
 const MODELS = { opus: 'var(--opus)', sonnet: 'var(--sonnet)', haiku: 'var(--haiku)' };
-const STATUS = { running: ['▶'], finished: ['✓'], stopped: ['■'] }; // icons; labels come from tr('st.*')
+const STATUS = { running: ['▶'], quiet: ['…'], finished: ['✓'], stopped: ['■'] }; // icons; labels come from tr('st.*')
 const open = new Set();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -14,6 +14,8 @@ const sw = (f) => `<span class="sw" style="background:${MODELS[f]}"></span>`;
 const ROLES = { 'crew-arch': 'arch', 'kd-architect': 'arch', 'crew-dev': 'dev', 'kd-builder': 'dev',
   'crew-run': 'run', 'kd-runner': 'run', 'crew-check': 'check', 'kd-inspector': 'check', 'crew-art': 'art', 'kd-artist': 'art' };
 const role = (type) => { const k = ROLES[(type || '').replace(/^crew:/, '')]; return k ? tr('role.' + k) : type || 'Agent'; };
+const live = (a) => a.status === 'running' || a.status === 'quiet'; // quiet is silent, not stopped
+const STATUS_COLOR = { running: 'var(--good)', quiet: 'var(--quiet)', finished: 'var(--mute)', stopped: 'var(--warning)' };
 const chip = (a) => `<span class="chip">${esc(role(a.agentType))}</span>`;
 const warnOf = (a) => (a.warnings?.length ? ` <span class="warn" title="${esc(a.warnings.map(wt).join(' · '))}">⚠</span>` : '');
 const STEP_BUDGET = 60; // crew rule: at most 60 tool calls per agent; progress bars show steps used of this budget
@@ -41,7 +43,7 @@ function timeline(list, now, hours) {
     const bx = x(a0), bw = Math.max(4, x(a1) - bx), f = fam(a.model);
     const name = a.description.length > 34 ? a.description.slice(0, 33) + '…' : a.description;
     s += `<text class="lbl" x="${L - 26}" y="${y + 13}" text-anchor="end">${esc(name)}</text>`;
-    s += `<text x="${L - 8}" y="${y + 13}" text-anchor="end" style="fill:${a.status === 'running' ? 'var(--good)' : a.status === 'stopped' ? 'var(--warning)' : 'var(--mute)'}">${STATUS[a.status][0]}</text>`;
+    s += `<text x="${L - 8}" y="${y + 13}" text-anchor="end" style="fill:${STATUS_COLOR[a.status]}">${STATUS[a.status][0]}</text>`;
     s += `<rect data-id="${a.id}" x="${bx}" y="${y + 3}" width="${bw}" height="${RH - 6}" rx="4" fill="${MODELS[f]}" opacity="${a.status === 'running' ? 1 : 0.75}"/>`;
   });
   $('timeline').innerHTML = rows.length ? s + '</svg>' : `<p class="sub">${tr('noAgentsWin')}</p>`;
@@ -54,7 +56,7 @@ function byModel(all) {
   const max = Math.max(1, ...Object.values(sum));
   $('byModel').innerHTML = Object.entries(sum).map(([f, v]) =>
     `<div class="hbar" title="${f}: ${v.toLocaleString()} token"><span>${sw(f)}${f[0].toUpperCase() + f.slice(1)}</span><div class="track"><div class="fill" style="width:${(v / max) * 100}%;background:${MODELS[f]}"></div></div><span class="num">${fmt(v)}</span></div>`).join('');
-  const run = all.filter((a) => a.status === 'running');
+  const run = all.filter(live);
   $('ctxBars').innerHTML = run.length ? run.map((a) => {
     const pct = Math.min(100, a.context / 2000), warn = pct >= 60;
     return `<div class="hbar" title="${esc(a.description)}: ${fmt(a.context)} / 200K"><span>${esc(a.description.slice(0, 12))}</span><div class="track"><div class="fill" style="width:${pct}%;background:${warn ? 'var(--warning)' : MODELS[fam(a.model)]}"></div></div><span class="num">${warn ? '⚠ ' : ''}${Math.round(pct)}%</span></div>`;
@@ -74,17 +76,17 @@ function waste(list) {
   $('waste').innerHTML = bad.slice(0, 8).map((a) => `<li><b>${esc(a.description)}</b> <span class="sub">${esc((a.model || '').replace('claude-', ''))} · ${tr('reread', fmt(a.readTokens || 0))}</span><br>${wtext(a)}</li>`).join('');
 }
 
+/** First readable line of an agent's last message, without Markdown marks. */
+const gist = (t) => (String(t || '').split('\n').map((l) => l.replace(/^[\s#>*|-]+|[*`]|\|/g, '').trim()).find((l) => l.length > 3) || '').slice(0, 160);
+
+/** One clickable line per agent: result, name, what it is doing or said last, when and how long. Numbers live in the drawer. */
 function agents(list) {
-  $('agents').innerHTML = list.map((a) => {
-    const f = fam(a.model), pct = Math.min(100, a.context / 2000);
-    return `<div class="agent ${open.has(a.id) ? 'open' : ''}" data-id="${a.id}">
-      <div class="head"><span class="desc">${a.warnings?.length ? `<span class="warn" title="${a.warnings.map((w) => esc(wt(w))).join('&#10;')}">⚠</span> ` : ''}${esc(a.description)}</span>${badge(a.status)}
-        <span class="model">${sw(f)}${esc((a.model || '').replace('claude-', ''))}</span>
-        <span class="sub">${tr('steps', a.toolCalls)}</span>
-        <span title="${tr('ctx')} ${fmt(a.context)} / 200K"><div class="ctx"><i style="width:${pct}%;background:${pct >= 60 ? 'var(--warning)' : MODELS[f]}"></i></div></span>
-        <span class="sub">${tr('rw', fmt(a.readTokens || 0), fmt(a.outTokens))}</span></div>
-      <div class="body">${a.warnings?.length ? `<p class="warnline">⚠ ${wtext(a)}</p>` : ''}${a.lastText ? `<p class="last">${esc(a.lastText.slice(0, 600))}</p>` : ''}<ol>${a.steps.map((s) => `<li><span>${clock(s.at)}</span>${esc(s.text)}</li>`).join('')}</ol></div></div>`;
-  }).join('') || `<p class="sub">${tr('noAgents')}</p>`;
+  const row = (a) => {
+    const run = live(a), text = run ? nowText(a) : gist(a.lastText);
+    const when = run ? tr('al.for', span(a.startedAt)) : tr('al.took', clock(a.lastAt), span(a.startedAt, a.lastAt));
+    return `<button class="arow" data-open="${esc(a.id)}">${badge(a.status)}<span class="a-main"><b>${esc(a.description)}</b>${text ? `<small>${esc(text)}</small>` : ''}</span><span class="a-when">${when}</span></button>`;
+  };
+  $('agents').innerHTML = list.length ? cut('agents', list).map(row).join('') + moreBtn('agents', list.length) : `<p class="sub">${tr('noAgents')}</p>`;
 }
 
 let last = null, online = true;
@@ -101,13 +103,13 @@ function render() {
   const projects = new Set([...inWin, ...(last.sessions || []).filter((s) => Date.parse(s.lastAt) >= t0)].map((x) => x.project));
   $('plan').textContent = tr('watching', inWin.length, projects.size, hours);
   $('stamp').textContent = new Date(now).toLocaleTimeString(LOC());
+  if (pageView === 'simple') { health(0); renderSimple(last); refreshDrawer(); return; }
   const { scoped, shown } = renderShell(last, inWin, t0);
-  renderOrg(last, shown, scoped); renderSessions(last); refreshDrawer();
+  renderReport(last); renderOrg(last, shown, scoped); renderSessions(last); refreshDrawer();
   waste(inWin); timeline(shown, now, hours); byModel(inWin); agents(shown);
 }
 
 document.addEventListener('click', (e) => {
-  const rep = e.target.closest('.agent .desc'); if (rep) { openReport(rep.closest('.agent').dataset.id); return; }
   const card = e.target.closest('.agent .head')?.parentElement; if (!card) return;
   const id = card.dataset.id; open.has(id) ? open.delete(id) : open.add(id); card.classList.toggle('open');
 });
@@ -115,8 +117,9 @@ document.addEventListener('mousemove', (e) => {
   const id = e.target.dataset?.id, tip = $('tip');
   const a = id && e.target.tagName === 'rect' && last?.agents.find((x) => x.id === id);
   if (!a) { tip.hidden = true; return; }
-  tip.innerHTML = `<b>${esc(a.description)}</b><br>${badge(a.status)} · ${esc(a.model)}<br>${clock(a.startedAt)} → ${a.status === 'running' ? tr('now') : clock(a.lastAt)} · ${tr('steps', a.toolCalls)} · ${tr('rw', fmt(a.readTokens || 0), fmt(a.outTokens))}<br>${tr('Ctx')} ${fmt(a.context)} / 200K${a.steps[0] ? `<br><span class="sub">${esc(a.steps[0].text)}</span>` : ''}`;
+  tip.innerHTML = `<b>${esc(a.description)}</b><br>${badge(a.status)} · ${esc(a.model)}<br>${clock(a.startedAt)} → ${a.status === 'running' ? tr('now') : clock(a.lastAt)} · ${tr('uses', a.toolCalls)} · ${tr('rw', fmt(a.readTokens || 0), fmt(a.outTokens))}<br>${tr('Ctx')} ${fmt(a.context)} / 200K${a.steps[0] ? `<br><span class="sub">${esc(a.steps[0].text)}</span>` : ''}`;
   tip.hidden = false; tip.style.left = Math.min(e.clientX + 14, innerWidth - 330) + 'px'; tip.style.top = e.clientY + 14 + 'px';
 });
 $('win').addEventListener('change', render);
+$('stats').addEventListener('toggle', render); // the timeline is drawn to its visible width
 window.addEventListener('DOMContentLoaded', () => { tick(); setInterval(tick, 3000); });

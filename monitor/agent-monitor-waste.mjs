@@ -11,8 +11,8 @@ export const LIMITS = {
 
 
 const textOf = (c) => typeof c === 'string' ? c
-  : Array.isArray(c) ? c.map((p) => p.type === 'text' ? p.text || '' : '').join('') : '';
-const imagesOf = (c) => Array.isArray(c) ? c.filter((p) => p.type === 'image') : [];
+  : Array.isArray(c) ? c.map((p) => p?.type === 'text' ? p.text || '' : '').join('') : '';
+const imagesOf = (c) => Array.isArray(c) ? c.filter((p) => p?.type === 'image') : [];
 
 /** Collects oversized tool results and full-size images from one user row into `acc`. */
 export function scanToolResults(parts, toolNames, acc) {

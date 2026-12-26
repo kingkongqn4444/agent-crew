@@ -1,70 +1,96 @@
 // Reads Claude Code subagent transcripts (~/.claude/projects/<project>/<session>/subagents/agent-*.jsonl + .meta.json)
-// and turns each into a small status summary for the monitor page. Read-only; caches by file mtime.
+// and turns each into a status summary for the monitor page (parsing: transcript-parse.mjs). Read-only; caches by file mtime.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { scanToolResults, wasteWarnings } from './agent-monitor-waste.mjs';
+import { wasteWarnings } from './agent-monitor-waste.mjs';
+import { parseTranscript } from './transcript-parse.mjs';
+import { killNoticeAt } from './agent-monitor-sessions.mjs';
 
 const PROJECTS = path.join(os.homedir(), '.claude', 'projects');
-const RUNNING_IF_TOUCHED_MS = 90_000;
-const cache = new Map(); // file -> { mtimeMs, summary }
+export const QUIET_AFTER_MS = 10 * 60_000;
+const NOTICE_SLACK_MS = 5_000; // the agent's last row may be flushed just after the parent logs the kill
+const cache = new Map(); // file -> { key, parsed }
+const known = new Map(); // agent id -> file, filled by the scan; agentDetail accepts nothing else
 
 /** Project folder name Claude Code uses for a cwd (slashes -> dashes). */
 export function projectDirFor(cwd) {
   return path.join(PROJECTS, cwd.replace(/[^A-Za-z0-9]/g, '-'));
 }
 
-/** One line describing what a tool call did, e.g. "Bash: Run tests" or "Edit: src/x.ts". */
-function describeTool(name, input = {}) {
-  const pick = input.description || input.file_path || input.path || input.pattern || input.command || input.prompt
-    || input.query || input.url || input.to || Object.values(input).find((v) => typeof v === 'string') || '';
-  return `${name}: ${String(pick).replace(/\s+/g, ' ').slice(0, 140)}`;
+function read(file, metaFile) {
+  let meta = {};
+  try { meta = JSON.parse(fs.readFileSync(metaFile, 'utf8')); } catch {}
+  const rows = [];
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (line) try { rows.push(JSON.parse(line)); } catch { /* torn line */ }
+  }
+  const parsed = parseTranscript(rows, meta);
+  if (!parsed.startedAt) throw new Error('no readable rows yet'); // empty or fully broken file: skip it this tick
+  return { meta, parsed };
 }
 
-function summarize(file, meta) {
-  const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
-  const steps = [];
-  const toolNames = new Map(), acc = { bigResults: 0, worstLen: 0, worstTool: '', bigImages: 0 };
-  let peakContext = 0;
-  let outTokens = 0, readTokens = 0, context = 0, model = meta.model || '', startedAt = null, lastAt = null, lastText = '', spawned = [], endedClean = false, handedBack = false;
-  for (const line of lines) {
-    let row; try { row = JSON.parse(line); } catch { continue; }
-    if (row.timestamp) { startedAt ??= row.timestamp; lastAt = row.timestamp; }
-    const msg = row.message;
-    if (msg && row.type === 'user' && Array.isArray(msg.content)) scanToolResults(msg.content, toolNames, acc);
-    if (!msg || row.type !== 'assistant') continue;
-    model = msg.model || model;
-    const u = msg.usage || {};
-    outTokens += u.output_tokens || 0;
-    readTokens += (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.input_tokens || 0);
-    context = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
-    peakContext = Math.max(peakContext, context);
-    const parts = Array.isArray(msg.content) ? msg.content : [];
-    const tools = parts.filter((c) => c.type === 'tool_use');
-    for (const t of tools) {
-      steps.push({ at: row.timestamp, text: describeTool(t.name, t.input) });
-      toolNames.set(t.id, t.name);
-      if (t.name === 'Agent' || t.name === 'Task') spawned.push(t.id);
-      if (t.name === 'SubagentHandback') handedBack = true; // the agent delivered its final report
-    }
-    const text = parts.filter((c) => c.type === 'text').map((c) => c.text).join(' ').trim();
-    if (text) lastText = text;
-    endedClean = tools.length === 0 && msg.stop_reason === 'end_turn';
+/** Parsed transcript + meta, re-read only when either file changes. Nothing time-dependent is stored here. */
+function load(file) {
+  const metaFile = file.replace(/\.jsonl$/, '.meta.json');
+  const { mtimeMs } = fs.statSync(file);
+  let metaMtime = 0;
+  try { metaMtime = fs.statSync(metaFile).mtimeMs; } catch {}
+  const key = `${mtimeMs}:${metaMtime}`;
+  const hit = cache.get(file);
+  if (hit?.key === key) {
+    if (hit.error) throw hit.error;
+    return { ...hit, mtimeMs };
   }
-  if (!startedAt) throw new Error('no readable rows yet'); // empty or fully broken file: skip it this tick
-  const mtimeMs = fs.statSync(file).mtimeMs;
-  const live = Date.now() - mtimeMs < RUNNING_IF_TOUCHED_MS;
+  let entry;
+  try {
+    entry = { key, ...read(file, metaFile) };
+  } catch (error) {
+    cache.set(file, { key, error }); // a bad file is not parsed again until it changes
+    throw error;
+  }
+  cache.set(file, entry);
+  return { ...entry, mtimeMs };
+}
+
+/** stopped (parent says killed/failed) > finished > running (written < 10 min ago) > quiet. */
+function statusOf(id, meta, parsed, quietMs) {
+  const killedAt = killNoticeAt(meta.toolUseId, id);
+  if (killedAt != null && !(Date.parse(parsed.lastAt) > killedAt + NOTICE_SLACK_MS)) return 'stopped';
+  if (parsed.finished) return 'finished';
+  return quietMs < QUIET_AFTER_MS ? 'running' : 'quiet';
+}
+
+function summarize(file) {
+  const { meta, parsed: p, mtimeMs } = load(file);
+  const id = path.basename(file).replace(/^agent-|\.jsonl$/g, '');
+  const quietMs = Math.max(0, Date.now() - mtimeMs);
+  const status = statusOf(id, meta, p, quietMs);
+  const open = status !== 'finished';
   return {
-    id: path.basename(file).replace(/^agent-|\.jsonl$/g, ''),
+    id,
+    session: path.basename(path.dirname(path.dirname(file))),
     description: meta.description || '(no description)',
     agentType: meta.agentType || '',
-    model, startedAt, lastAt, toolUseId: meta.toolUseId || null, depth: meta.spawnDepth || 1, spawned,
-    status: live ? 'running' : endedClean || handedBack ? 'finished' : 'stopped',
-    toolCalls: steps.length, outTokens, readTokens, context, peakContext,
-    warnings: wasteWarnings({ peakContext, toolCalls: steps.length, lastText, acc }),
-    lastText: lastText.slice(0, 4000),
-    steps: steps.slice(-25).reverse(),
+    model: p.model, startedAt: p.startedAt, lastAt: p.lastAt, toolUseId: meta.toolUseId || null, depth: meta.spawnDepth || 1, spawned: p.spawned,
+    status, quietMs: open ? quietMs : null, pendingTool: open ? p.pendingTool : null,
+    toolCalls: p.toolCalls, outTokens: p.outTokens, readTokens: p.readTokens, context: p.context, peakContext: p.peakContext,
+    warnings: wasteWarnings({ peakContext: p.peakContext, toolCalls: p.toolCalls, lastText: p.lastText, acc: p.acc }),
+    lastText: p.lastText.slice(0, 4000),
+    steps: p.steps.slice(-25).reverse(),
+    progress: p.progress, marks: p.marks, runRef: p.runRef, lastAction: p.actions[p.actions.length - 1] || null,
   };
+}
+
+/** Summary plus brief, final report and every action of one agent seen by listAgents; null for any other id. */
+export function agentDetail(id) {
+  const file = known.get(id);
+  if (!file) return null;
+  try {
+    const summary = summarize(file);
+    const { brief, report, actions } = load(file).parsed;
+    return { ...summary, brief, report, actions };
+  } catch { return null; }
 }
 
 /** All agents of the project's sessions touched within `sinceHours`, newest first. */
@@ -77,15 +103,10 @@ export function listAgents(projectDir, sinceHours = 24) {
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith('.jsonl')) continue;
       const file = path.join(dir, f);
-      const { mtimeMs } = fs.statSync(file);
-      if (mtimeMs < cutoff) continue;
-      const hit = cache.get(file);
-      if (hit && hit.mtimeMs === mtimeMs) { out.push(hit.summary); continue; }
-      let meta = {};
-      try { meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch {}
+      if (fs.statSync(file).mtimeMs < cutoff) continue;
       try {
-        const summary = { ...summarize(file, meta), session };
-        cache.set(file, { mtimeMs, summary });
+        const summary = summarize(file);
+        known.set(summary.id, file);
         out.push(summary);
       } catch { /* half-written file: skip this tick */ }
     }
