@@ -7,14 +7,15 @@ import vm from 'node:vm';
 import { MONITOR } from './helpers/fixture.mjs';
 
 const read = (f) => fs.readFileSync(path.join(MONITOR, f), 'utf8');
-function load(search = '', saved = null) {
+function load(search = '', saved = null, extra = {}) {
   const el = { addEventListener() {}, dataset: {}, querySelectorAll: () => [] };
   const ctx = vm.createContext({
     location: { search }, URLSearchParams, localStorage: { getItem: () => saved, setItem() {} }, $: () => el, view: {},
     document: { body: el, documentElement: {}, querySelectorAll: () => [], addEventListener() {} }, window: { addEventListener() {} },
-    esc: (s) => String(s).replace(/</g, '&lt;'), fmt: String, live: () => false, STEP_ICO: {}, nowText: () => '',
+    esc: (s) => String(s).replace(/</g, '&lt;'), fmt: String, live: (a) => a.status === 'running' || a.status === 'quiet',
+    ROLES: { 'crew-dev': 'dev' }, role: (t) => (/crew-dev/.test(t) ? 'Coder' : t || 'Agent'), last: { now: '2026-12-01T00:00:00Z' }, ...extra,
   });
-  vm.runInContext(read('monitor-i18n.js') + read('monitor-simple-view.js'), ctx);
+  vm.runInContext(['monitor-i18n.js', 'monitor-run-report.js', 'monitor-board-motion.js', 'monitor-simple-view.js'].map(read).join('\n'), ctx);
   return (expr) => vm.runInContext(expr, ctx);
 }
 const unit = (state, steps = ['todo']) => ({ n: 1, name: state, state, steps: steps.map((s) => ({ state: s, text: 'x <b>' })), depends: [], attempts: [] });
@@ -47,4 +48,108 @@ test('headline: problems first, then work, and never "all done" without proof', 
 test('plan text is escaped', () => {
   const html = load()(`simpleUnit({ id: 'r', units: [] }, ${JSON.stringify({ ...unit('blocked'), blocked: '<img>', name: '<i>' })}, null)`);
   assert.doesNotMatch(html, /<img>|<i>|x <b>/);
+});
+
+const run = load();
+const card = (u, agent = null, all = false) => run(`simpleUnit({ id: 'r', project: 'shop', units: [] }, ${JSON.stringify(u)}, ${JSON.stringify(agent)}, ${all})`);
+
+test('columns: said and checked share Done; "Needs you" is there only with cards, and first', () => {
+  const cols = (units) => run(`boardColumns([{ id: 'r', units: ${JSON.stringify(units)} }]).map((c) => [c.col, c.cards.map((x) => x.u.state)])`);
+  assert.deepEqual(JSON.parse(JSON.stringify(cols([unit('waiting'), unit('running'), unit('unproven'), unit('verified')]))),
+    [['todo', ['waiting']], ['doing', ['running']], ['done', ['unproven', 'verified']]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(cols([unit('waiting'), unit('blocked')]).map((c) => c[0]))), ['need', 'todo', 'doing', 'done']);
+});
+
+test('a card: id, role, step count, closed, and what happens now', () => {
+  const u = { ...unit('running', ['done', 'done', 'doing', 'todo']), n: 2, agent: 'crew-dev', agentId: 'a1' };
+  const html = card(u, { status: 'running', pendingTool: { name: 'Edit', target: 'a.js' } });
+  assert.match(html, /data-card="r\/2"/);
+  assert.match(html, />U2</);
+  assert.match(html, /r-dev/);
+  assert.match(html, />Coder</);
+  assert.match(html, />2\/4</);
+  assert.match(html, />Editing</);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /--p:50%/);
+  assert.doesNotMatch(html, /bc-body/);
+  assert.match(card(u, null, true), />shop U2</);
+  assert.match(card(u, { status: 'quiet' }), />Quiet</);
+  assert.match(card(u, { status: 'running' }), />Thinking</);
+});
+
+test('a card: said is "not checked", only a gate is "checked", a problem shows its reason while closed', () => {
+  assert.match(card(unit('verified')), />checked</);
+  assert.match(card(unit('unproven')), />not checked</);
+  assert.match(card({ ...unit('blocked'), blocked: 'port taken' }), /bc-why">port taken</);
+  assert.match(card(unit('stopped')), /bc-why">The agent stopped/);
+  assert.match(card(unit('finished', ['failed'])), /bc-why">x &lt;b></);
+});
+
+test('an opened card shows the full line, its steps and the log button', () => {
+  const open = load();
+  const html = open(`unitOpen.set('r/1', true); simpleUnit({ id: 'r', units: [] }, ${JSON.stringify({ ...unit('running'), agentId: 'a1' })}, { status: 'running' })`);
+  assert.match(html, /aria-expanded="true"/);
+  assert.match(html, /class="bc-now">Thinking/);
+  assert.match(html, /<ol class="bc-steps">/);
+  assert.match(html, /data-open="a1"/);
+});
+
+const moves = (before, after) => JSON.parse(run(`JSON.stringify(cardMoves(new Map(${JSON.stringify(before)}), new Map(${JSON.stringify(after)})))`));
+const at = (col, x, y) => ({ col, x, y });
+
+test('motion: same column slides, a new column flies, unchanged and new cards stay put', () => {
+  assert.deepEqual(moves([['a', at('todo', 0, 100)], ['b', at('doing', 200, 0)], ['c', at('todo', 0, 0)]],
+    [['a', at('todo', 0, 40)], ['b', at('done', 400, 60)], ['c', at('todo', 0, 0)], ['new', at('todo', 0, 200)]]),
+  [{ key: 'a', kind: 'slide', dx: 0, dy: 60, landed: false }, { key: 'b', kind: 'fly', dx: -200, dy: -60, landed: true }]);
+});
+
+test('motion: a flight is about 700 ms with a lift and a 2 degree tilt; a slide is 250 ms', () => {
+  const frames = (kind) => JSON.parse(run(`JSON.stringify(motionFrames({ kind: '${kind}', dx: -200, dy: 30 }))`));
+  assert.equal(frames('fly').options.duration, 700);
+  assert.equal(frames('fly').frames[0].transform, 'translate(-200px, 30px)');
+  assert.match(frames('fly').frames[1].transform, /scale\(1\.0\d\) rotate\(2deg\)/);
+  assert.equal(frames('slide').options.duration, 250);
+  assert.equal(frames('slide').frames.length, 2);
+});
+
+test('motion: nothing on first paint, after a context change, or with reduced motion', () => {
+  let reduced = false;
+  const animated = [];
+  const run = load('', null, { matchMedia: () => ({ matches: reduced }) });
+  let y = 0;
+  const el = { dataset: { card: 'r/1', col: 'todo' }, classList: { add() {}, remove() {}, contains: () => false }, getBoundingClientRect: () => ({ left: 0, top: y }), animate: () => { animated.push(1); return {}; } };
+  const root = { getBoundingClientRect: () => ({ left: 0, top: 0 }), querySelectorAll: () => [el] };
+  const draw = (ctx) => { run('moveCards')(root, ctx, () => { y += 50; }); return animated.splice(0).length; };
+  assert.equal(draw('en|run|a'), 0);
+  assert.equal(draw('en|run|a'), 1);
+  assert.equal(draw('vi|run|a'), 0);
+  reduced = true;
+  assert.equal(draw('vi|run|a'), 0);
+});
+
+test('the simple view uses only the shared colour variables', () => {
+  assert.doesNotMatch(read('monitor-simple-view.css'), /#[0-9a-f]{3,8}\b|rgba?\(/i);
+});
+
+test('all plans: a long column shows its first 8 cards until asked for more; one plan is never cut', () => {
+  const units = Array.from({ length: 11 }, (_, i) => ({ ...unit('verified'), n: i + 1 }));
+  const html = (all, more = []) => load('', null, { view: { more: new Set(more) } })(`boardHtml({ agents: [] }, [{ id: 'r', project: 'shop', title: 'Plan A', units: ${JSON.stringify(units)} }], ${all})`);
+  const count = (s) => s.match(/data-card=/g).length;
+  assert.equal(count(html(true)), 8);
+  assert.match(html(true), /data-more="bd:done"[^>]*>Show 3 more/);
+  assert.match(html(true), /<\/span> <span>11<|Done <span>11</, 'the header still counts every card');
+  assert.equal(count(html(true, ['bd:done'])), 11);
+  assert.equal(count(html(false)), 11);
+  assert.doesNotMatch(html(false), /data-more/);
+});
+
+test('a plan without steps shows no "0/0"; with all plans an id also names its plan', () => {
+  assert.doesNotMatch(card(unit('unproven', [])), /0\/0/);
+  const html = run(`simpleUnit({ id: 'r', project: 'shop', title: 'Plan A', units: [] }, ${JSON.stringify(unit('waiting'))}, null, true)`);
+  assert.match(html, /class="bc-id" title="Plan A"/);
+});
+
+test('a redraw in the middle of a flight keeps the card flying to its column', () => {
+  const moves = run(`cardMoves(new Map([['r/1', { col: 'done', x: 40, y: 0, flying: true }]]), new Map([['r/1', { col: 'done', x: 90, y: 0 }]]))`);
+  assert.deepEqual(JSON.parse(JSON.stringify(moves)), [{ key: 'r/1', kind: 'fly', dx: -50, dy: 0, landed: true }]);
 });

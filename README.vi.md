@@ -26,7 +26,7 @@ Không cần thêm tài khoản hay gói npm nào, chỉ cần Claude Code và N
 
 **Gõ `/crew:watch` thì thấy thế này khi agent đang chạy:**
 
-![Demo /crew:watch: kế hoạch hiện ra, hai agent tick từng bước, mỗi việc kết thúc ở trạng thái xong, đã kiểm tra (dữ liệu mẫu)](docs/dashboard-vi.gif)
+![Demo /crew:watch: kế hoạch hiện thành bảng thẻ, thẻ bay từ Chưa làm sang Đang làm rồi Đã xong khi agent làm việc, sau đó trang Chi tiết hiện mỗi thao tác một ô vuông (dữ liệu mẫu)](docs/dashboard-vi.gif)
 
 <sub>Trang thật, chạy một việc mẫu ngắn. Có tiếng Việt và tiếng Anh.</sub>
 
@@ -197,20 +197,51 @@ Ví dụ: `/crew:go làm trang thanh toán theo docs/payment-plan.md, có test`
 ## Trang theo dõi
 `/crew:watch` chạy một server Node nhỏ ở **127.0.0.1:4790** và mở trang. Trang tự cập nhật mỗi 3 giây, xem được mọi project Claude Code trên máy.
 
-Có việc bị kẹt thì bạn thấy ngay trên đầu trang:
+Có việc bị kẹt thì cột **Cần bạn xem** hiện ra đầu tiên trên bảng, lý do ghi ngay trên thẻ:
 
-![Chế độ đơn giản: mỗi việc một dòng, đang làm gì, chỗ nào cần xem (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
+![Chế độ đơn giản: bảng có các cột Cần bạn xem, Chưa làm, Đang làm, Đã xong, mỗi việc một thẻ (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
 
-Trang có hai chế độ, chuyển ở đầu trang (trình duyệt nhớ lựa chọn, hoặc dùng `?view=simple` / `?view=full`):
-- **Đơn giản** (mặc định): một cột. Một câu cho biết công việc đang tới đâu, bên dưới mỗi việc một dòng. Việc đang chạy hoặc đang kẹt được mở sẵn; bấm vào việc khác để xem các bước, hoặc bấm *Xem agent đã làm gì* để đọc nhật ký.
-- **Chi tiết**: toàn bộ phần dưới đây, dành cho ai cần xem token, dòng thời gian và nhiều phiên cùng lúc.
+**Hai chế độ** (chuyển ở đầu trang, trình duyệt nhớ lựa chọn; hoặc dùng `?view=simple` / `?view=full`)
+- **Đơn giản** (mặc định): một bảng. Một câu và thanh tiến độ cho biết công việc đang tới đâu, bên dưới mỗi việc một thẻ trong cột **Chưa làm**, **Đang làm** hoặc **Đã xong**, thêm cột **Cần bạn xem** chỉ khi có việc bị kẹt. Thẻ đã xong ghi *đã kiểm tra* hoặc *chưa kiểm tra*. Bấm vào thẻ để xem các bước và *Xem agent đã làm gì* (nhật ký).
+  - Hai tab: **Kế hoạch này** hoặc **Mọi kế hoạch**. Ở tab mọi kế hoạch, mỗi cột hiện 8 thẻ cho tới khi bạn bấm xem thêm.
+  - Thẻ bay sang cột mới khi trạng thái đổi. Máy bật chế độ giảm chuyển động thì trang không chạy hiệu ứng này.
+- **Chi tiết**: số liệu trực tiếp, từng thao tác và từng agent, dành cho ai cần xem token, dòng thời gian và nhiều phiên cùng lúc.
 
-- **Đầu trang**: đèn trạng thái (xanh: ổn định, vàng: có agent dừng giữa chừng, đỏ: mất kết nối server); nút **EN / VI** (trình duyệt nhớ lựa chọn, hoặc dùng `?lang=vi`; mặc định tiếng Anh); khung giờ 3, 6 hoặc 24 giờ.
-- **Cột trái**: lọc theo trạng thái (tất cả, đang chạy, im lặng, đã dừng, đã xong, có cảnh báo); **danh sách crew** là các phiên Claude chính nhóm theo project, chỉ hiện phiên có gọi agent hoặc đang làm. Bấm một phiên để cả trang chỉ hiện phiên đó.
-- **Giữa**: **báo cáo lần chạy** hiện kế hoạch *trước khi* agent chạy, mỗi việc có agent, file, token ước tính và các bước, bước được tick ngay trong lúc agent làm, kèm dòng "đang làm gì"; ô số liệu (tổng, đang chạy, im lặng, đã dừng, đã xong, token đọc lại, giới hạn tài khoản 5 giờ / tuần); **bản đồ điều phối** (phiên chính nối dây tới các thẻ agent, dây đang chạy có hiệu ứng chảy, thẻ ghi vai trò, model, thời gian, lượt công cụ, token đọc và thanh lượt công cụ trên ngưỡng 60); chế độ **Danh sách** chia làn đang chạy / im lặng / đã dừng / xong, agent con thụt vào dưới agent cha; danh sách **đã xong**.
-- **Cột phải**: **chi tiết tác vụ** (lượt công cụ, token, ngữ cảnh, giờ bắt đầu, cảnh báo, 5 thao tác gần nhất); **nhật ký agent** ghi bằng lời dễ hiểu, gom theo từng bước, lỗi đưa lên đầu, kèm tab đề bài, báo cáo cuối và dữ liệu thô; **hoạt động gần đây**.
-- **Từng agent đã làm gì** (cuộn xuống): mỗi agent một dòng gồm trạng thái, tin nhắn gần nhất và thời gian chạy; bấm vào để đọc nhật ký. Token, model và dòng thời gian nằm trong mục **Số liệu kỹ thuật** gập sẵn.
-- **Phiên chính và cảnh báo**: phiên chính trong 30 phút qua kèm ước tính % giới hạn; **cảnh báo lãng phí token** (quá 100K không bàn giao, quá 60 bước, 3+ kết quả lệnh dài, 2+ ảnh cỡ lớn) xếp theo token đọc lại; dòng thời gian; token viết theo model; ngữ cảnh agent đang chạy.
+**Đầu trang**
+- Đèn trạng thái (ở chế độ Chi tiết): xanh là ổn định, đỏ là có agent dừng giữa chừng. Mất kết nối server thì cả hai chế độ đều báo đỏ.
+- Nút **EN / VI** (trình duyệt nhớ lựa chọn, hoặc dùng `?lang=en` / `?lang=vi`). Mặc định tiếng Anh.
+- Khung giờ (ở chế độ Chi tiết): 3, 6 hoặc 24 giờ.
+
+![Chế độ chi tiết: các ô số liệu, mỗi thao tác của agent một ô vuông, biểu đồ cột theo thời gian và bảng agent (dữ liệu mẫu, giao diện tiếng Anh)](docs/dashboard-details.png)
+
+<details>
+<summary><b>Mọi thứ ở trang Chi tiết</b></summary>
+
+**Phần trực tiếp (trên cùng)**
+- Ba ô số liệu: agent đang làm, số thao tác trong khung giờ, thao tác mỗi phút. Bên dưới là token đọc lại và giới hạn tài khoản (5 giờ và tuần).
+- **Thao tác gần nhất**: mỗi ô vuông là một việc agent đã làm (đang chạy, xong, lỗi hoặc không rõ), tối đa 1200 ô mới nhất; màn hình hẹp thì ít hơn. Rê chuột để xem chi tiết, bấm để mở nhật ký agent.
+- **Thao tác theo thời gian**: biểu đồ cột trong khung giờ đang chọn.
+- **Ô tìm kiếm** và các nút lọc trạng thái (tất cả, đang chạy, im lặng, đã xong, đã dừng, có cảnh báo) cho **bảng** agent: giờ bắt đầu, việc, model, lượt công cụ, token đọc lại, thời lượng, trạng thái và nhật ký. Nút lọc áp dụng cả cho bản đồ điều phối.
+
+**Phía dưới, cột trái**
+- **Danh sách crew**: các phiên Claude chính nhóm theo project, chỉ hiện phiên có gọi agent hoặc đang làm. Bấm một phiên để trang Chi tiết chỉ hiện phiên đó.
+
+**Cột giữa**
+- **Báo cáo lần chạy**: hiện kế hoạch *trước khi* agent chạy, mỗi việc có agent, file, token ước tính và các bước, bước được tick ngay trong lúc agent làm, kèm dòng "đang làm gì". Chọn lần chạy khác trong menu.
+- **Bản đồ điều phối**: phiên đang xem ở giữa, nối dây tới các thẻ agent (đang chạy xếp trước). Dây đang chạy có hiệu ứng chảy, dây của agent đã dừng màu đỏ. Thẻ ghi vai trò, model, thời gian, lượt công cụ, token đọc và thanh lượt công cụ trên ngưỡng 60. Chế độ **Danh sách** chia làn đang chạy / im lặng / đã dừng / xong, agent con thụt vào dưới agent cha.
+
+**Cột phải**
+- **Chi tiết tác vụ** của agent đang chọn (hoặc agent đang chạy đầu tiên): lượt công cụ, token đọc và viết, ngữ cảnh, giờ bắt đầu, cảnh báo, 5 thao tác gần nhất.
+- **Nhật ký agent** (ngăn trượt): ghi bằng lời dễ hiểu, gom theo từng bước, lỗi đưa lên đầu, kèm tab đề bài, báo cáo cuối và dữ liệu thô.
+- **Hoạt động gần đây**: bắt đầu, xong, dừng.
+
+**Cuối trang**
+- Phiên Claude chính trong 30 phút qua, kèm ước tính phần giới hạn 5 giờ và tuần mỗi phiên đã dùng.
+- **Số liệu kỹ thuật** (gập sẵn):
+  - **Cảnh báo lãng phí token**: agent quá 100K ngữ cảnh mà không bàn giao, quá 60 bước, 3+ kết quả lệnh dài hoặc 2+ ảnh cỡ lớn, xếp theo token đọc lại, kèm thói quen hay gặp nhất cần sửa ở đề bài sau.
+  - Dòng thời gian, token viết theo model, ngữ cảnh agent đang chạy.
+
+</details>
 
 **Ý nghĩa các con số**
 - *Trạng thái bước* lấy từ agent và bước kiểm tra, không đoán:
@@ -226,7 +257,7 @@ Trang có hai chế độ, chuyển ở đầu trang (trình duyệt nhớ lựa
   Agent báo tiến độ bằng cách ghi `[3/5]` ở đầu mô tả lệnh vốn đã phải viết, nên gần như không tốn thêm token. Agent không ghi thì trang chỉ hiện hoạt động, không tự tính tiến độ.
 - *Im lặng* nghĩa là 10 phút không có gì mới: có thể đang chạy lệnh dài, cũng có thể đã chết; trang ghi rõ đang chờ gì. *Đã dừng* chỉ hiện khi Claude Code báo agent bị tắt hoặc lỗi.
 - *Không rõ kết quả* ở lần chạy test nghĩa là exit code bị che, ví dụ `npm test | tail`.
-- *Thanh trên thẻ* là lượt công cụ đã dùng trên ngưỡng 60, không phải % công việc.
+- *Thanh trên thẻ ở bản đồ điều phối* là lượt công cụ đã dùng trên ngưỡng 60, không phải % công việc.
 - *Token đọc* là phần đọc lại ngữ cảnh, chi phí thật; *token viết* là phần agent viết ra.
 - *Giới hạn tài khoản* lấy từ file cache (`ck-usage-limits-cache.json` trong thư mục tạm) do hook status line ghi. Không có file này thì trang hiện tỷ lệ dùng của từng phiên trên máy. Trang không gọi API nào.
 

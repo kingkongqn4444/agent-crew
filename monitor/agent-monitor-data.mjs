@@ -93,6 +93,11 @@ export function agentDetail(id) {
   } catch { return null; }
 }
 
+/** Parsed actions of one agent seen by listAgents, from the same cache (an unchanged file is not parsed again). */
+export function agentActions(id) {
+  try { return load(known.get(id)).parsed.actions; } catch { return []; }
+}
+
 /** All agents of the project's sessions touched within `sinceHours`, newest first. */
 export function listAgents(projectDir, sinceHours = 24) {
   const cutoff = Date.now() - sinceHours * 3600_000;

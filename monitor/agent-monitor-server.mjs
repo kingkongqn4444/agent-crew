@@ -8,10 +8,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { agentDetail, listAgents, planPhases, projectDirFor } from './agent-monitor-data.mjs';
+import { agentActions, agentDetail, listAgents, planPhases, projectDirFor } from './agent-monitor-data.mjs';
 import { listSessions } from './agent-monitor-sessions.mjs';
 import { scanUsage, usageShares } from './agent-monitor-usage-share.mjs';
 import { findRuns } from './agent-monitor-runs.mjs';
+import { buildActivity } from './agent-monitor-activity.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = process.env.AGENT_CREW_PROJECT || process.cwd();
@@ -59,7 +60,8 @@ const STATIC = { '/monitor.css': 'text/css', '/monitor.js': 'text/javascript', '
   '/monitor-org-chart.js': 'text/javascript', '/monitor-report-drawer.js': 'text/javascript', '/monitor-org-chart.css': 'text/css',
   '/monitor-side-panels.js': 'text/javascript', '/monitor-agent-lanes.js': 'text/javascript', '/monitor-layout.css': 'text/css',
   '/monitor-run-report.js': 'text/javascript', '/monitor-agent-log.js': 'text/javascript', '/monitor-run-report.css': 'text/css',
-  '/monitor-simple-view.js': 'text/javascript', '/monitor-simple-view.css': 'text/css' };
+  '/monitor-simple-view.js': 'text/javascript', '/monitor-simple-view.css': 'text/css',
+  '/monitor-board-motion.js': 'text/javascript', '/monitor-ops-grid.js': 'text/javascript', '/monitor-ops.js': 'text/javascript', '/monitor-ops.css': 'text/css' };
 
 // The page shows full briefs, so only a browser that asked for this machine by name is answered (DNS rebinding).
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/i;
@@ -69,13 +71,15 @@ function state() {
   const plan = currentPlan(), given = arg('plan');
   const { sessions, agents } = collect();
   const { runs, runId } = findRuns({ roots: [repo, ...sessions.map((x) => x.cwd)], agents, planArg: given && plan });
+  const now = Date.now();
   return {
     sessions, usage: usageShares(sessions.map((x) => x.id)),
-    now: new Date().toISOString(),
+    now: new Date(now).toISOString(),
     plan: plan ? path.relative(repo, plan) : null,
     phases: planPhases(plan),
     runs, runId,
     agents,
+    activity: buildActivity(agents.map((a) => ({ id: a.id, session: a.session, status: a.status, actions: agentActions(a.id) })), { now, hours }),
   };
 }
 

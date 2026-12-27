@@ -1,6 +1,6 @@
 // Agent dashboard core: shared helpers, the fetch loop, and the lower "detailed log" sections
-// (waste warnings, agent timeline, tokens per model, context bars, agent detail list).
-// The top shell (nav, tiles, map, queue, detail, feed) lives in monitor-side-panels.js / monitor-org-chart.js.
+// (waste warnings, agent timeline, tokens per model, context bars).
+// The top shell (crew list, map, detail, feed) lives in monitor-side-panels.js / monitor-org-chart.js; the ops page in monitor-ops.js.
 const MODELS = { opus: 'var(--opus)', sonnet: 'var(--sonnet)', haiku: 'var(--haiku)' };
 const STATUS = { running: ['▶'], quiet: ['…'], finished: ['✓'], stopped: ['■'] }; // icons; labels come from tr('st.*')
 const open = new Set();
@@ -15,7 +15,7 @@ const ROLES = { 'crew-arch': 'arch', 'kd-architect': 'arch', 'crew-dev': 'dev', 
   'crew-run': 'run', 'kd-runner': 'run', 'crew-check': 'check', 'kd-inspector': 'check', 'crew-art': 'art', 'kd-artist': 'art' };
 const role = (type) => { const k = ROLES[(type || '').replace(/^crew:/, '')]; return k ? tr('role.' + k) : type || 'Agent'; };
 const live = (a) => a.status === 'running' || a.status === 'quiet'; // quiet is silent, not stopped
-const STATUS_COLOR = { running: 'var(--good)', quiet: 'var(--quiet)', finished: 'var(--mute)', stopped: 'var(--warning)' };
+const STATUS_COLOR = { running: 'var(--good)', quiet: 'var(--quiet)', finished: 'var(--ok)', stopped: 'var(--warning)' };
 const chip = (a) => `<span class="chip">${esc(role(a.agentType))}</span>`;
 const warnOf = (a) => (a.warnings?.length ? ` <span class="warn" title="${esc(a.warnings.map(wt).join(' · '))}">⚠</span>` : '');
 const STEP_BUDGET = 60; // crew rule: at most 60 tool calls per agent; progress bars show steps used of this budget
@@ -76,19 +76,6 @@ function waste(list) {
   $('waste').innerHTML = bad.slice(0, 8).map((a) => `<li><b>${esc(a.description)}</b> <span class="sub">${esc((a.model || '').replace('claude-', ''))} · ${tr('reread', fmt(a.readTokens || 0))}</span><br>${wtext(a)}</li>`).join('');
 }
 
-/** First readable line of an agent's last message, without Markdown marks. */
-const gist = (t) => (String(t || '').split('\n').map((l) => l.replace(/^[\s#>*|-]+|[*`]|\|/g, '').trim()).find((l) => l.length > 3) || '').slice(0, 160);
-
-/** One clickable line per agent: result, name, what it is doing or said last, when and how long. Numbers live in the drawer. */
-function agents(list) {
-  const row = (a) => {
-    const run = live(a), text = run ? nowText(a) : gist(a.lastText);
-    const when = run ? tr('al.for', span(a.startedAt)) : tr('al.took', clock(a.lastAt), span(a.startedAt, a.lastAt));
-    return `<button class="arow" data-open="${esc(a.id)}">${badge(a.status)}<span class="a-main"><b>${esc(a.description)}</b>${text ? `<small>${esc(text)}</small>` : ''}</span><span class="a-when">${when}</span></button>`;
-  };
-  $('agents').innerHTML = list.length ? cut('agents', list).map(row).join('') + moreBtn('agents', list.length) : `<p class="sub">${tr('noAgents')}</p>`;
-}
-
 let last = null, online = true;
 async function tick() {
   try { last = await (await fetch('/api/state')).json(); online = true; } catch { online = false; health(0); return; }
@@ -105,8 +92,9 @@ function render() {
   $('stamp').textContent = new Date(now).toLocaleTimeString(LOC());
   if (pageView === 'simple') { health(0); renderSimple(last); refreshDrawer(); return; }
   const { scoped, shown } = renderShell(last, inWin, t0);
+  renderOps(last, scoped, t0, hours);
   renderReport(last); renderOrg(last, shown, scoped); renderSessions(last); refreshDrawer();
-  waste(inWin); timeline(shown, now, hours); byModel(inWin); agents(shown);
+  waste(inWin); timeline(shown, now, hours); byModel(inWin);
 }
 
 document.addEventListener('click', (e) => {

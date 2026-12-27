@@ -99,3 +99,16 @@ test('token counts are shown as whole numbers, K or M', () => {
   const fmt = vm.runInNewContext(src + ' fmt');
   assert.deepEqual([fmt(720.0000000000273), fmt(0), fmt(undefined), fmt(41_500), fmt(2_160_000)], ['720', '0', '0', '42K', '2.2M']);
 });
+
+test('board and ops page texts exist, and the ones the ops page replaced are gone', () => {
+  const { run } = load();
+  assert.equal(run("tr('bd.need')"), 'Needs you');
+  assert.equal(run("tr('bd.k.quiet')"), 'Quiet');
+  assert.equal(run("tr('op.nowSub', 3, 1)"), '3 running · 1 quiet');
+  assert.equal(run("tr('op.callsSub', 6)"), 'Past 6 hours');
+  assert.equal(run("tr('op.rateSub', 12)"), 'Right now · peak 12');
+  run("setLang('vi')");
+  assert.equal(run("tr('op.nowSub', 3, 1)"), '3 đang chạy · 1 im lặng');
+  assert.equal(run("tr('op.rateSub', 12)"), 'Lúc này · cao nhất 12');
+  for (const k of ['nav.all', 'totalAgents', 'readTile', 'acctLimit', 'doneTitle', 'agentsTitle', 'al.for']) assert.equal(run(`I18N.en['${k}']`), undefined, k);
+});

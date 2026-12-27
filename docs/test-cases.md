@@ -54,6 +54,21 @@ Runs the real server on a free port against a fake `HOME` with two projects.
 | S8 | Run sheets in `/api/state` | Units and steps listed; no briefs, reports or actions |
 | S9 | `GET /api/agent` | One scanned agent; 404 for any other id |
 | S10 | Foreign `Host`, non-GET | 403, 405 |
+| S11 | `activity` in `/api/state` | One cell per action, without targets |
+| S12 | Page structure | Ops section above the shell, without the parts it replaces |
+| S13 | Shared styles | Every colour comes from the variables; no gradients or glows |
+| S14 | Page scripts on a real state | Draw the Details view without errors |
+
+## Dashboard activity — `tests/dashboard-activity.test.mjs`
+The `activity` data behind the ops page, built from parsed actions without files.
+
+| # | Case | Expected |
+|---|---|---|
+| A1 | Cell order and content | Oldest first across agents, each pointing into `agents`; no targets or labels |
+| A2 | More than 1200 actions | Only the newest 1200 become cells; buckets count all of them |
+| A3 | State codes | 0 running, 1 ok, 2 failed, 3 unknown |
+| A4 | Actions outside the `--hours` window or without a valid start | Skipped |
+| A5 | Buckets | Counted per session in 2-minute steps |
 
 ## Dashboard language — `tests/dashboard-i18n.test.mjs`
 Runs `monitor-i18n.js` in a VM with a small fake browser.
@@ -69,6 +84,8 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | L7 | Missing key | Falls back to English, then to the key |
 | L8 | Waste warning text | Worded from the numbers in the current language; old server text used as fallback |
 | L9 | Client scripts and page | No hard-coded Vietnamese outside the dictionary |
+| L10 | Token counts | Whole numbers, K or M |
+| L11 | Board and ops page texts | They exist; the ones the ops page replaced are gone |
 
 ## Scripts and hook — `tests/scripts-and-hooks.test.mjs`
 | # | Case | Expected |
@@ -232,10 +249,35 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 ## Simple view — `tests/simple-view.test.mjs`
 | # | Case and expected result |
 |---|---|
-| M1 | simple is the default; ?view= beats the saved choice; unknown values are ignored |
-| M2 | only a recorded gate counts as checked |
-| M3 | headline: problems first, then work, and never "all done" without proof |
-| M4 | plan text is escaped |
+| M1 | Default view | Simple; `?view=` beats the saved choice; unknown values are ignored |
+| M2 | Checked | Only a recorded gate counts |
+| M3 | Headline | Problems first, then work, and never "all done" without proof |
+| M4 | Plan text | Escaped |
+| M5 | Columns | Said and checked share Done; "Needs you" is there only with cards, and first |
+| M6 | A card | Id, role, step count, closed, and what happens now |
+| M7 | Card state | Said is "not checked", only a gate is "checked"; a problem shows its reason while closed |
+| M8 | Opened card | Full line, its steps and the log button |
+| M9 | Motion | Same column slides, a new column flies; unchanged and new cards stay put |
+| M10 | Motion timing | A flight is about 700 ms with a lift and a 2 degree tilt; a slide is 250 ms |
+| M11 | No motion | On first paint, after a context change, or with reduced motion |
+| M12 | Styles | Only the shared colour variables |
+| M13 | All plans | A long column shows its first 8 cards until asked for more; one plan is never cut |
+| M14 | Plan without steps; all plans | No "0/0"; an id also names its plan |
+| M15 | Redraw in the middle of a flight | The card keeps flying to its column |
+
+## Live ops page — `tests/ops-page.test.mjs`
+| # | Case and expected result |
+|---|---|
+| O1 | bars: 90 at most, on fixed clock boundaries, nothing lost |
+| O2 | bucket counts follow the chosen session |
+| O3 | right now is the last complete 2-minute bucket; the peak is per minute too |
+| O4 | y axis top is round and has a round middle |
+| O5 | agents at work over time comes from start and last activity |
+| O6 | cells follow session and window; identical actions get their own key |
+| O7 | cells keep their place; a full grid moves up by whole rows |
+| O8 | filter: status, warnings and search |
+| O9 | agent text is escaped in the table; missing values are not made up |
+| O10 | without activity data the action numbers are unknown, not zero |
 
 ## Launch guard — `tests/guard-launch.test.mjs`
 | # | Case and expected result |

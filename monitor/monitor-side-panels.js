@@ -1,22 +1,12 @@
-// Dashboard shell around the map: health pill, left nav (status filter + crew/session list), stat tiles,
-// finished list, selected-agent detail and recent-activity feed. Owns the shared view state and all clicks.
-// Loaded after monitor.js; uses its helpers (esc, fmt, fam, $, MODELS, STATUS, sw, clock, chip, warnOf, span, stepPct, BOT).
+// Dashboard shell around the map: health pill, left crew/session list, selected-agent detail
+// and recent-activity feed. Owns the shared view state and all clicks.
+// Loaded after monitor.js; uses its helpers (esc, fmt, fam, $, MODELS, STATUS, sw, clock, chip, span, stepPct, BOT).
 const view = { status: 'all', session: null, mode: 'map', selected: null, more: new Set() };
-const NAV = [['all', '◎'], ['running', '●'], ['quiet', '…'], ['stopped', '■'], ['finished', '✓'], ['warn', '⚠']]; // labels: tr('nav.*')
 const matches = (a, s) => s === 'all' || (s === 'warn' ? a.warnings?.length > 0 : a.status === s);
-const PREVIEW = 6;
 const bar = (p, over) => `<div class="bar${over ? ' over' : ''}"><i style="width:${Math.min(100, Math.max(0, p))}%"></i></div>`;
-const moreBtn = (key, total) => (total > PREVIEW ? `<button class="more" data-more="${key}">${view.more.has(key) ? tr('less') : tr('more', total - PREVIEW)}</button>` : '');
-const cut = (key, list) => (view.more.has(key) ? list : list.slice(0, PREVIEW));
-
 function health(stopped) {
   const [cls, text] = !online ? ['bad', tr('h.bad')] : stopped ? ['warnh', tr('h.warn', stopped)] : ['ok', tr('h.ok')];
   $('health').className = 'health ' + cls; $('health').innerHTML = `<i></i>${text}`;
-}
-
-function renderNav(scoped) {
-  $('nav').innerHTML = NAV.map(([k, ico]) => `<button class="nav n-${k}${view.status === k ? ' on' : ''}" data-status="${k}">
-    <span class="ico">${ico}</span>${tr('nav.' + k)}<b>${scoped.filter((a) => matches(a, k)).length}</b></button>`).join('');
 }
 
 /** Crew list: sessions that called agents in the window, plus sessions working right now without agents. Running first. */
@@ -41,24 +31,6 @@ function renderCrews(st, inWin, t0) {
   };
   $('crews').innerHTML = `<button class="crew all${view.session ? '' : ' on'}" data-session="">${BOT}<span><b>${tr('allSessions')}</b><small>${tr('sessProj', rows.length, groups.size)}</small></span></button>`
     + [...groups].map(([proj, list]) => `<div class="proj">${esc(proj)} <span>${list.length}</span></div>${list.map(crew).join('')}`).join('');
-}
-
-function renderTiles(st, scoped) {
-  const n = (k) => scoped.filter((a) => a.status === k).length, done = n('finished');
-  const read = scoped.reduce((t, a) => t + (a.readTokens || 0), 0);
-  const tile = (cls, ic, k, v) => `<div class="tile ${cls}"><span class="ic">${ic}</span><div><div class="k">${k}</div><div class="v">${v}</div></div></div>`;
-  const acc = st.usage?.account || {}, ub = (k, v) => `<div class="ub"><span>${k}</span>${bar(v ?? 0, v >= 80)}<b>${pct(v)}</b></div>`;
-  $('tiles').innerHTML = tile('all', '▷', tr('totalAgents'), scoped.length) + tile('run', '▶', tr('nav.running'), n('running'))
-    + tile('quiet', '…', tr('nav.quiet'), n('quiet')) + tile('stop', '■', tr('nav.stopped'), n('stopped')) + tile('done', '✓', tr('nav.finished'), done) + tile('read', '⛁', tr('readTile'), fmt(read))
-    + `<div class="tile usage"><div class="k">${tr('acctLimit')}</div>${ub(tr('h5'), acc.five)}${ub(tr('week'), acc.week)}</div>`;
-}
-
-function renderDone(scoped) {
-  const done = scoped.filter((a) => a.status === 'finished').sort((x, y) => String(y.lastAt).localeCompare(String(x.lastAt)));
-  $('doneSum').textContent = `(${tr('nTasks', done.length)})`;
-  $('done').innerHTML = done.length ? `<div class="qlist">${cut('done', done).map((a) => `<div class="qrow pick${view.selected === a.id ? ' sel' : ''}" data-pick="${a.id}" title="${esc(a.description)}">
-      <span class="qi ok">✓</span>${chip(a)}<span class="t">${esc(a.description)}${warnOf(a)}</span><span class="m">${tr('uses', a.toolCalls)} · ${clock(a.lastAt)}</span></div>`).join('')}</div>${moreBtn('done', done.length)}`
-    : `<p class="sub">${tr('noDone')}</p>`;
 }
 
 function renderDetail(scoped) {
@@ -92,7 +64,7 @@ function renderShell(st, inWin, t0) {
   if (view.session && !inWin.some((a) => a.session === view.session) && !(st.sessions || []).some((x) => x.id === view.session)) view.session = null;
   const scoped = view.session ? inWin.filter((a) => a.session === view.session) : inWin, shown = scoped.filter((a) => matches(a, view.status));
   health(inWin.filter((a) => a.status === 'stopped').length);
-  renderNav(scoped); renderCrews(st, inWin, t0); renderTiles(st, scoped); renderDone(scoped); renderDetail(shown.length ? shown : scoped); renderFeed(scoped);
+  renderCrews(st, inWin, t0); renderDetail(shown.length ? shown : scoped); renderFeed(scoped);
   return { scoped, shown };
 }
 

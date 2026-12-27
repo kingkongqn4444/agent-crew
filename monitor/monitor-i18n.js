@@ -8,23 +8,21 @@ const I18N = {
     'role.arch': 'Architect', 'role.dev': 'Coder', 'role.run': 'Runner', 'role.check': 'Reviewer', 'role.art': 'Artist',
     span: (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`),
     dur: (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`),
-    hours: (n) => pl(n, 'hour'), steps: (n) => pl(n, 'step'), nTasks: (n) => pl(n, 'task'), nAgents: (n) => pl(n, 'agent'), nItems: (n) => pl(n, 'item'),
+    hours: (n) => pl(n, 'hour'), steps: (n) => pl(n, 'step'), nAgents: (n) => pl(n, 'agent'), nItems: (n) => pl(n, 'item'),
     readN: (n) => `read ${n}`, rw: (r, w) => `read ${r} · wrote ${w}`, reread: (n) => `re-read ${n}`,
     ctx: 'context', Ctx: 'Context', now: 'now', wk: 'week', session: (id) => `Session ${id}`,
     watching: (n, p, h) => `Watching ${pl(n, 'agent')} · ${pl(p, 'project')} in the last ${h}h · read-only, runs on this machine`,
-    noAgentsWin: 'No agents in this time window.', noRunning: 'No agents running.', noAgents: 'No agents.', noMatch: 'No agents match the filter.',
+    noAgentsWin: 'No agents in this time window.', noRunning: 'No agents running.', noMatch: 'No agents match the filter.',
     'kind.ctx': 'over 100K without handoff', 'kind.steps': 'over 60 steps', 'kind.output': 'long command output', 'kind.image': 'large images',
     'w.ctx': (w) => `context ${w.n}K > 100K with no handoff`, 'w.steps': (w) => `${pl(w.n, 'step')} > ${w.max}: split the work`,
     'w.output': (w) => `${w.n} long command outputs (largest ${w.len}K chars, ${w.tool}): use quiet-run.sh / grep`,
     'w.image': (w) => `${w.n} large images: use peek-image.sh`,
     wasteSum: (b, n, h) => `${b}/${pl(n, 'agent')} have warnings. Most common: ${h}`,
-    'nav.all': 'All agents', 'nav.running': 'Running', 'nav.stopped': 'Stopped', 'nav.finished': 'Finished', 'nav.warn': 'With warnings',
+    'nav.running': 'Running',
     less: 'Show less ▴', more: (n) => `Show ${n} more ▾`,
     'h.bad': 'Server unreachable', 'h.warn': (n) => `${pl(n, 'agent')} stopped midway`, 'h.ok': 'All systems normal',
     crewCount: (run, n) => `${run ? `${run} running / ` : ''}${pl(n, 'task')}`, noAgentYet: 'working, no agents yet',
     allSessions: 'All sessions', sessProj: (r, g) => `${pl(r, 'session')} · ${pl(g, 'project')}`,
-    totalAgents: 'Total agents', acctLimit: 'Account limits', h5: '5 hours', week: 'Week',
-    noDone: 'No finished tasks in this window.',
     pickTask: 'Pick a task to see details.', Steps: 'Tool calls', Tokens: 'Tokens', started: 'Started', ranFor: 'Running for', ended: 'Ended', fullReport: 'Open full report →',
     'ev.start': 'Task started', 'ev.done': 'Task finished', 'ev.stop': 'Stopped midway', noActivity: 'No activity yet.',
     'lane.stop': 'Stopped midway', 'lane.done': 'Done', newestFirst: 'newest first', sessReport: 'Open session report',
@@ -38,8 +36,8 @@ const I18N = {
     acct: (f, rf, w, rw) => `Account: 5h <b>${f}</b> (resets ${rf}) · week <b>${w}</b> (resets ${rw})`,
     noAcct: 'No account % yet (needs the hook that caches limits)', active30: ' · sessions active in the last 30 min',
     noSess30: 'No sessions active in the last 30 minutes.',
-    'st.quiet': 'quiet', 'nav.quiet': 'Quiet', readTile: 'Tokens re-read', calls: (n, max) => `tool calls ${n}/${max}`, uses: (n) => pl(n, 'tool call'),
-    viewSimple: 'Simple', viewFull: 'Details', 'sv.project': 'Project', 'sv.pick': 'Showing', 'sv.steps': (a, b) => `${a}/${pl(b, 'step')}`, 'sv.after': 'Starts after', 'sv.log': 'See what the agent did', 'sv.legend': 'What do the marks mean?',
+    'st.quiet': 'quiet', calls: (n, max) => `tool calls ${n}/${max}`, uses: (n) => pl(n, 'tool call'),
+    viewSimple: 'Simple', viewFull: 'Details', 'sv.project': 'Project', 'sv.pick': 'Showing', 'sv.after': 'Starts after', 'sv.log': 'See what the agent did', 'sv.legend': 'What do the marks mean?',
     'sv.need': (n) => (n === 1 ? '1 task needs your attention' : `${n} tasks need your attention`), 'sv.doing': (n) => `Working on ${pl(n, 'task')}`, 'sv.allOk': 'All done and checked',
     'sv.allSaid': 'Agents say it is all done, but not every task has a recorded check', 'sv.ready': 'The plan is ready. Nothing has started yet.', 'sv.paused': 'Nothing is running right now', 'sv.planBad': (n) => `The plan has ${pl(n, 'problem')} to fix before it can run`,
     'sv.count': (ok, said, all) => `${ok} of ${pl(all, 'task')} checked${said ? ` · ${said} reported done, not checked` : ''}`, 'sv.others': (n) => `Other agents working (${n})`, 'sv.stoppedWhy': 'The agent stopped before finishing.',
@@ -65,10 +63,18 @@ const I18N = {
     'res.ok': 'passed', 'res.fail': 'failed', 'res.code': (c) => `code ${c}`, 'res.unknown': 'result unknown', 'res.running': 'still running', secs: (n) => pl(n, 'second'),
     // static page text
     autoRefresh: '⟳ Auto refresh (3s) · ', autoRefreshTip: 'Reloads data every 3 seconds', window: 'Window', crewList: 'Crews',
-    mapTitle: 'Task map', modeMap: '⌘ Execution map', modeList: '☰ List', doneTitle: '✓ Finished',
+    mapTitle: 'Task map', modeMap: '⌘ Execution map', modeList: '☰ List',
     detailTitle: '◎ Task detail', feedTitle: '〜 Recent activity', toLog: 'View detailed log →', sessTitle: 'Main Claude sessions',
     wasteTitle: '⚠ Token waste warnings', wasteHint: '(fix this habit in the next brief)', tlTitle: 'Agent timeline',
-    byModelTitle: 'Tokens written per model', ctxTitle: 'Context of running agents', agentsTitle: 'What each agent did', agentsHint: '(click a line to read its log)', statsTitle: 'Technical numbers: tokens, models, timeline', 'al.for': (d) => `for ${d}`, 'al.took': (t, d) => `${t} · took ${d}`,
+    byModelTitle: 'Tokens written per model', ctxTitle: 'Context of running agents', statsTitle: 'Technical numbers: tokens, models, timeline',
+    // board (Simple view) and ops page (Details)
+    'bd.todo': 'To do', 'bd.doing': 'In progress', 'bd.need': 'Needs you', 'bd.done': 'Done', 'bd.thisRun': 'This plan', 'bd.allRuns': 'All plans', 'bd.checked': 'checked', 'bd.unchecked': 'not checked', 'bd.empty': 'Nothing here',
+    'bd.k.test': 'Testing', 'bd.k.command': 'Running', 'bd.k.read': 'Reading', 'bd.k.search': 'Searching', 'bd.k.edit': 'Editing', 'bd.k.agent': 'Waiting', 'bd.k.web': 'Browsing', 'bd.k.other': 'Working', 'bd.k.thinking': 'Thinking', 'bd.k.quiet': 'Quiet',
+    'op.title': 'Agents', 'op.live': 'Live', 'op.offline': 'Offline', 'op.now': 'Agents at work', 'op.nowSub': (run, quiet) => `${run} running · ${quiet} quiet`,
+    'op.calls': 'Actions', 'op.callsSub': (h) => `Past ${pl(h, 'hour')}`, 'op.rate': 'Actions per minute', 'op.rateSub': (peak) => `Right now · peak ${peak}`,
+    'op.grid': 'Latest actions', 'op.gridHint': 'One square is one thing an agent did', 'op.s0': 'Running', 'op.s1': 'Done', 'op.s2': 'Failed', 'op.s3': 'Unknown',
+    'op.gridShown': (n, all) => `showing the newest ${n} of ${all}`, 'op.gridLabel': (run, ok, fail, unknown) => `Latest actions: ${run} running, ${ok} done, ${fail} failed, ${unknown} unknown.`, 'op.chart': 'Actions over time', 'op.none': 'No actions in this time window',
+    'op.f.all': 'All', 'op.search': 'Search agents…', 'op.c.start': 'Started', 'op.c.agent': 'Agent', 'op.c.model': 'Model', 'op.c.calls': 'Tool calls', 'op.c.read': 'Tokens re-read', 'op.c.time': 'Duration', 'op.c.status': 'Status', 'op.log': 'Log',
   },
   vi: {
     'st.running': 'đang chạy', 'st.finished': 'xong', 'st.stopped': 'đã dừng',
@@ -76,23 +82,21 @@ const I18N = {
     'role.arch': 'Kiến trúc sư', 'role.dev': 'Thợ code', 'role.run': 'Chạy việc', 'role.check': 'Kiểm tra', 'role.art': 'Họa sĩ',
     span: (m) => (m < 60 ? `${m} phút` : `${Math.floor(m / 60)}g${String(m % 60).padStart(2, '0')}`),
     dur: (m) => (m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ ${m % 60} phút`),
-    hours: (n) => `${n} giờ`, steps: (n) => `${n} bước`, nTasks: (n) => `${n} tác vụ`, nAgents: (n) => `${n} agent`, nItems: (n) => `${n} việc`,
+    hours: (n) => `${n} giờ`, steps: (n) => `${n} bước`, nAgents: (n) => `${n} agent`, nItems: (n) => `${n} việc`,
     readN: (n) => `đọc ${n}`, rw: (r, w) => `đọc ${r} · viết ${w}`, reread: (n) => `đọc lại ${n}`,
     ctx: 'ngữ cảnh', Ctx: 'Ngữ cảnh', now: 'bây giờ', wk: 'tuần', session: (id) => `Phiên ${id}`,
     watching: (n, p, h) => `Theo dõi ${n} agent · ${p} project trong ${h} giờ qua · chỉ đọc, chạy trên máy này`,
-    noAgentsWin: 'Không có agent trong khung giờ này.', noRunning: 'Không có agent nào đang chạy.', noAgents: 'Không có agent nào.', noMatch: 'Không có agent khớp bộ lọc.',
+    noAgentsWin: 'Không có agent trong khung giờ này.', noRunning: 'Không có agent nào đang chạy.', noMatch: 'Không có agent khớp bộ lọc.',
     'kind.ctx': 'quá 100K không bàn giao', 'kind.steps': 'quá 60 bước', 'kind.output': 'kết quả lệnh dài', 'kind.image': 'ảnh cỡ lớn',
     'w.ctx': (w) => `ngữ cảnh ${w.n}K > 100K mà chưa bàn giao`, 'w.steps': (w) => `${w.n} bước > ${w.max}: chia nhỏ việc`,
     'w.output': (w) => `${w.n} kết quả lệnh dài (lớn nhất ${w.len}K ký tự, ${w.tool}): dùng quiet-run.sh / grep`,
     'w.image': (w) => `${w.n} ảnh cỡ lớn: dùng peek-image.sh`,
     wasteSum: (b, n, h) => `${b}/${n} agent có cảnh báo. Hay gặp nhất: ${h}`,
-    'nav.all': 'Tất cả agent', 'nav.running': 'Đang chạy', 'nav.stopped': 'Đã dừng', 'nav.finished': 'Đã xong', 'nav.warn': 'Có cảnh báo',
+    'nav.running': 'Đang chạy',
     less: 'Thu gọn ▴', more: (n) => `Xem thêm ${n} ▾`,
     'h.bad': 'Mất kết nối server', 'h.warn': (n) => `${n} agent dừng giữa chừng`, 'h.ok': 'Hệ thống ổn định',
     crewCount: (run, n) => `${run ? `${run} chạy / ` : ''}${n} tác vụ`, noAgentYet: 'đang làm, chưa gọi agent',
     allSessions: 'Tất cả phiên', sessProj: (r, g) => `${r} phiên · ${g} project`,
-    totalAgents: 'Tổng agent', acctLimit: 'Giới hạn tài khoản', h5: '5 giờ', week: 'Tuần',
-    noDone: 'Chưa có tác vụ xong trong khung giờ này.',
     pickTask: 'Chọn một tác vụ để xem chi tiết.', Steps: 'Lượt công cụ', Tokens: 'Token', started: 'Bắt đầu', ranFor: 'Đã chạy', ended: 'Kết thúc', fullReport: 'Xem báo cáo đầy đủ →',
     'ev.start': 'Bắt đầu tác vụ', 'ev.done': 'Hoàn thành tác vụ', 'ev.stop': 'Dừng giữa chừng', noActivity: 'Chưa có hoạt động.',
     'lane.stop': 'Đã dừng giữa chừng', 'lane.done': 'Xong', newestFirst: 'mới nhất trước', sessReport: 'Xem báo cáo phiên',
@@ -106,8 +110,8 @@ const I18N = {
     acct: (f, rf, w, rw) => `Tài khoản: 5h <b>${f}</b> (reset ${rf}) · tuần <b>${w}</b> (reset ${rw})`,
     noAcct: 'Chưa có số % tài khoản (cần hook ghi cache giới hạn)', active30: ' · phiên hoạt động trong 30 phút qua',
     noSess30: 'Không có phiên nào hoạt động trong 30 phút qua.',
-    'st.quiet': 'im lặng', 'nav.quiet': 'Im lặng', readTile: 'Token đọc lại', calls: (n, max) => `lượt công cụ ${n}/${max}`, uses: (n) => `${n} lượt công cụ`,
-    viewSimple: 'Đơn giản', viewFull: 'Chi tiết', 'sv.project': 'Dự án', 'sv.pick': 'Đang xem', 'sv.steps': (a, b) => `${a}/${b} bước`, 'sv.after': 'Làm sau', 'sv.log': 'Xem agent đã làm gì', 'sv.legend': 'Các dấu này nghĩa là gì?',
+    'st.quiet': 'im lặng', calls: (n, max) => `lượt công cụ ${n}/${max}`, uses: (n) => `${n} lượt công cụ`,
+    viewSimple: 'Đơn giản', viewFull: 'Chi tiết', 'sv.project': 'Dự án', 'sv.pick': 'Đang xem', 'sv.after': 'Làm sau', 'sv.log': 'Xem agent đã làm gì', 'sv.legend': 'Các dấu này nghĩa là gì?',
     'sv.need': (n) => `Có ${n} việc cần bạn xem`, 'sv.doing': (n) => `Đang làm ${n} việc`, 'sv.allOk': 'Đã xong hết và đã kiểm tra',
     'sv.allSaid': 'Agent báo xong hết, nhưng còn việc chưa ghi kết quả kiểm tra', 'sv.ready': 'Kế hoạch đã sẵn sàng, chưa bắt đầu', 'sv.paused': 'Hiện không có việc nào đang chạy', 'sv.planBad': (n) => `Kế hoạch có ${n} lỗi cần sửa trước khi chạy`,
     'sv.count': (ok, said, all) => `${ok}/${all} việc đã kiểm tra${said ? ` · ${said} việc báo xong, chưa kiểm tra` : ''}`, 'sv.others': (n) => `Agent khác đang làm (${n})`, 'sv.stoppedWhy': 'Agent dừng khi chưa làm xong.',
@@ -132,20 +136,25 @@ const I18N = {
     'act.command': 'Chạy lệnh', 'act.agent': 'Gọi agent', 'act.web': 'Tra web', 'act.other': 'Dùng công cụ', times: (n) => `(${n} lần)`,
     'res.ok': 'đạt', 'res.fail': 'lỗi', 'res.code': (c) => `mã ${c}`, 'res.unknown': 'không rõ kết quả', 'res.running': 'đang chạy', secs: (n) => `${n} giây`,
     autoRefresh: '⟳ Tự động cập nhật (3s) · ', autoRefreshTip: 'Tự tải lại dữ liệu mỗi 3 giây', window: 'Khung giờ', crewList: 'Danh sách crew',
-    mapTitle: 'Bản đồ điều phối tác vụ', modeMap: '⌘ Sơ đồ thực thi', modeList: '☰ Danh sách', doneTitle: '✓ Đã xong',
+    mapTitle: 'Bản đồ điều phối tác vụ', modeMap: '⌘ Sơ đồ thực thi', modeList: '☰ Danh sách',
     detailTitle: '◎ Chi tiết tác vụ', feedTitle: '〜 Hoạt động gần đây', toLog: 'Xem nhật ký chi tiết →', sessTitle: 'Phiên Claude chính',
     wasteTitle: '⚠ Cảnh báo lãng phí token', wasteHint: '(sửa thói quen này trong brief tiếp theo)', tlTitle: 'Dòng thời gian agent',
-    byModelTitle: 'Token viết ra theo model', ctxTitle: 'Ngữ cảnh agent đang chạy', agentsTitle: 'Từng agent đã làm gì', agentsHint: '(bấm vào một dòng để đọc nhật ký)', statsTitle: 'Số liệu kỹ thuật: token, model, dòng thời gian', 'al.for': (d) => `đã chạy ${d}`, 'al.took': (t, d) => `${t} · mất ${d}`,
+    byModelTitle: 'Token viết ra theo model', ctxTitle: 'Ngữ cảnh agent đang chạy', statsTitle: 'Số liệu kỹ thuật: token, model, dòng thời gian',
+    'bd.todo': 'Chưa làm', 'bd.doing': 'Đang làm', 'bd.need': 'Cần bạn xem', 'bd.done': 'Đã xong', 'bd.thisRun': 'Kế hoạch này', 'bd.allRuns': 'Mọi kế hoạch', 'bd.checked': 'đã kiểm tra', 'bd.unchecked': 'chưa kiểm tra', 'bd.empty': 'Trống',
+    'bd.k.test': 'Đang test', 'bd.k.command': 'Chạy lệnh', 'bd.k.read': 'Đang đọc', 'bd.k.search': 'Đang tìm', 'bd.k.edit': 'Đang sửa', 'bd.k.agent': 'Đang chờ', 'bd.k.web': 'Tra web', 'bd.k.other': 'Đang làm', 'bd.k.thinking': 'Suy nghĩ', 'bd.k.quiet': 'Im lặng',
+    'op.title': 'Agent', 'op.live': 'Trực tiếp', 'op.offline': 'Mất kết nối', 'op.now': 'Agent đang làm', 'op.nowSub': (run, quiet) => `${run} đang chạy · ${quiet} im lặng`,
+    'op.calls': 'Thao tác', 'op.callsSub': (h) => `${h} giờ qua`, 'op.rate': 'Thao tác mỗi phút', 'op.rateSub': (peak) => `Lúc này · cao nhất ${peak}`,
+    'op.grid': 'Thao tác gần nhất', 'op.gridHint': 'Mỗi ô là một việc agent đã làm', 'op.s0': 'Đang chạy', 'op.s1': 'Xong', 'op.s2': 'Lỗi', 'op.s3': 'Không rõ',
+    'op.gridShown': (n, all) => `hiện ${n} ô mới nhất trong ${all} thao tác`, 'op.gridLabel': (run, ok, fail, unknown) => `Thao tác gần nhất: ${run} đang chạy, ${ok} xong, ${fail} lỗi, ${unknown} không rõ.`, 'op.chart': 'Thao tác theo thời gian', 'op.none': 'Chưa có thao tác trong khung giờ này',
+    'op.f.all': 'Tất cả', 'op.search': 'Tìm agent…', 'op.c.start': 'Bắt đầu', 'op.c.agent': 'Agent', 'op.c.model': 'Model', 'op.c.calls': 'Lượt công cụ', 'op.c.read': 'Token đọc lại', 'op.c.time': 'Thời lượng', 'op.c.status': 'Trạng thái', 'op.log': 'Nhật ký',
   },
 };
-
 let LANG = (() => {
   const q = new URLSearchParams(location.search).get('lang');
   let saved = null; try { saved = localStorage.getItem('crew-lang'); } catch { /* storage blocked */ }
   return I18N[q] ? q : I18N[saved] ? saved : 'en';
 })();
 const LOC = () => (LANG === 'vi' ? 'vi-VN' : 'en-GB');
-
 /** Text for a key in the current language (falls back to English, then the key itself). */
 function tr(key, ...args) {
   const v = I18N[LANG][key] ?? I18N.en[key] ?? key;
@@ -153,7 +162,6 @@ function tr(key, ...args) {
 }
 /** Warning text built from the server's numbers, so it follows the language; older servers only send `t`. */
 const wt = (w) => (w.n != null ? tr('w.' + w.k, w) : w.t);
-
 function applyStatic() {
   document.documentElement.lang = LANG;
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = tr(el.dataset.i18n); });
@@ -161,12 +169,10 @@ function applyStatic() {
   document.querySelectorAll('#win option').forEach((o) => { o.textContent = tr('hours', o.value); });
   document.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === LANG));
 }
-
 function setLang(l) {
   if (!I18N[l] || l === LANG) return;
   LANG = l; try { localStorage.setItem('crew-lang', l); } catch { /* storage blocked */ }
   applyStatic(); orgKey = ''; drawerHtml = ''; reportHtmlKey = ''; render();
 }
-
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (b) setLang(b.dataset.lang); });
 window.addEventListener('DOMContentLoaded', applyStatic);

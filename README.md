@@ -26,7 +26,7 @@ No extra account and no npm packages: you need Claude Code and Node.js 18+. The 
 
 **What `/crew:watch` looks like while a job runs:**
 
-![Demo of /crew:watch: the plan appears, two agents tick off their steps, and each task ends as done and checked (sample data)](docs/dashboard.gif)
+![Demo of /crew:watch: the plan appears as a board, cards fly from To do to In progress to Done as agents work, then the Details page shows every action as a square (sample data)](docs/dashboard.gif)
 
 <sub>The real page, playing a short sample job. English and Vietnamese.</sub>
 
@@ -210,42 +210,49 @@ Open the dashboard:
 ## The dashboard
 `/crew:watch` starts a small Node server bound to **127.0.0.1:4790** and opens it. It refreshes every 3 seconds and covers every Claude Code project on the machine.
 
-When something is stuck, it is the first thing you see:
+When something is stuck, a **Needs you** column appears first on the board, with the reason on the card:
 
-![Simple view: one line per task, what is happening now, what needs attention (sample data)](docs/dashboard-simple.png)
+![Simple view: a board with Needs you, To do, In progress and Done columns, one card per task (sample data)](docs/dashboard-simple.png)
 
 **Two views** (switch in the header, remembered in the browser; `?view=simple` or `?view=full` also works)
-- **Simple** (default): one column. A sentence says where the job stands, then one line per task. Running and stuck tasks are open; click any other to see its steps, or *See what the agent did* for the log.
-- **Details**: everything below, for tokens, timelines and several sessions at once.
+- **Simple** (default): a board. A sentence and a progress bar say where the job stands, then one card per task in **To do**, **In progress** or **Done**, plus **Needs you** only when something is stuck. A finished card says *checked* or *not checked*. Click a card for its steps and *See what the agent did* (the log).
+  - Tabs: **This plan** or **All plans**. With all plans, a column shows 8 cards until you press *show more*.
+  - A card flies to its new column when its state changes. Motion is off when your system asks to reduce motion.
+- **Details**: live numbers, every action and every agent, for tokens, timelines and several sessions at once.
 
 **Header**
-- Health light: green "All systems normal", amber when an agent stopped midway, red when the server is unreachable.
+- Health light (on Details): green "All systems normal", red when an agent stopped midway. In both views it turns red when the server is unreachable.
 - **EN / VI** language switch (remembered in the browser; `?lang=en` or `?lang=vi` also works). English is the default.
-- Time window: 3, 6 or 24 hours.
+- Time window (on Details): 3, 6 or 24 hours.
+
+![Details view: number cards, one square per agent action, bars over time and a table of agents (sample data)](docs/dashboard-details.png)
 
 <details>
 <summary><b>Everything on the Details page</b></summary>
 
-**Left column**
-- Status filters: All, Running, Quiet, Stopped, Finished, With warnings, each with a count.
-- **Crews**: main Claude sessions grouped by project. Only sessions that called agents, or that are working right now, are listed. Click one to scope the whole page to it.
+**Live part (top)**
+- Three number cards: agents at work, actions in the time window, actions per minute. Below them, tokens re-read and account limits (5-hour and weekly).
+- **Latest actions**: one square per thing an agent did (running, done, failed or unknown), up to the newest 1200; fewer when the window is narrow. Hover for details, click for the agent's log.
+- **Actions over time**: bars across the time window.
+- **Search** and status filters (All, Running, Quiet, Finished, Stopped, With warnings) over a **table** of agents: start time, task, model, tool calls, tokens re-read, duration, status and log. The filter also applies to the task map.
+
+**Below it, left column**
+- **Crews**: main Claude sessions grouped by project. Only sessions that called agents, or that are working right now, are listed. Click one to scope the Details page to it.
 
 **Middle**
 - **Run report**: the plan, visible *before* any agent starts. Every unit shows its agent, files, estimate and steps, and the steps are ticked while the agent works. A line under each running unit says what is happening now. Pick another run in the menu.
-- **Tiles**: total, running, quiet, stopped and finished agents; tokens re-read; account limits (5-hour and weekly).
-- **Task map**: the focused session as a hub, wired to its agent cards (running first). Running wires animate, stopped ones are amber. Each card shows the role, model, elapsed time, tool calls, tokens read and a bar of tool calls used out of the 60-call budget. Switch to **List** to see every agent grouped into running / quiet / stopped / finished lanes, with sub-agents nested under their parent.
-- **Finished**: the latest finished agents.
+- **Task map**: the focused session as a hub, wired to its agent cards (running first). Running wires animate, stopped ones are red. Each card shows the role, model, elapsed time, tool calls, tokens read and a bar of tool calls used out of the 60-call budget. Switch to **List** to see every agent grouped into running / quiet / stopped / finished lanes, with sub-agents nested under their parent.
 
 **Right column**
 - **Task detail** for the selected agent (or the first running one): tool calls, tokens read and written, context fill, start time, warnings and the last 5 actions.
 - **Agent log** (drawer): what the agent did in plain words, grouped under the steps of its brief, with failures listed first. Tabs show the brief, the final report and the raw data.
 - **Recent activity**: starts, finishes and stops.
 
-**Detailed log** (below the fold)
+**Bottom of the page**
 - Main Claude sessions active in the last 30 minutes, with an estimate of each session's share of the 5-hour and weekly limits.
-- **Token waste warnings**: agents that went past 100K context without a handoff, ran over 60 steps, pulled 3+ oversized tool results or 2+ full-size images, ranked by tokens re-read, plus the most common habit to fix in the next brief.
-- **What each agent did**: one line per agent with its status, latest message and duration. Click a line for the full log.
-- **Technical numbers** (folded): token warnings, agent timeline, tokens written per model, context of running agents.
+- **Technical numbers** (folded):
+  - **Token waste warnings**: agents that went past 100K context without a handoff, ran over 60 steps, pulled 3+ oversized tool results or 2+ full-size images, ranked by tokens re-read, plus the most common habit to fix in the next brief.
+  - Agent timeline, tokens written per model, context of running agents.
 
 </details>
 
@@ -263,7 +270,7 @@ When something is stuck, it is the first thing you see:
   Crew agents report by starting each command description with `[3/5]`, text they write anyway, so it costs almost nothing. Agents that don't do this get a plain activity view with no invented progress.
 - *Quiet* means no output for 10 minutes. The agent may be running a long command or may be dead; the page shows what it is waiting for. *Stopped* appears only when Claude Code reports the agent killed or failed.
 - *Result unknown* on a test means the exit code was hidden, for example by `npm test | tail`.
-- *Progress bars on cards* show tool calls used of the 60-call budget, not "work done".
+- *Progress bars on task map cards* show tool calls used of the 60-call budget, not "work done".
 - *Tokens read* are context re-reads, the real cost driver; *written* are output tokens.
 - *Account limits* come from a usage cache file (`ck-usage-limits-cache.json` in the system temp folder) that a status-line hook writes. Without it, the page shows each session's share of local usage instead. The dashboard never calls any API.
 

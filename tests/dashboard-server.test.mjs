@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { tempDir, dashed, writeAgent, writeSession, toolCall, finalText, freePort, MONITOR } from './helpers/fixture.mjs';
 
@@ -124,4 +125,49 @@ test('only localhost hosts and GET are accepted', async () => {
   assert.equal(await status({ host: 'evil.example' }), 403);
   assert.equal(await status({ host: `localhost.evil.example:${url.port}` }), 403);
   assert.equal(await status({}, 'POST'), 405);
+});
+
+test('GET /api/state carries activity: one cell per action, without targets', async () => {
+  const st = await json(`${await start()}/api/state`);
+  assert.deepEqual(st.activity.agents, ['a1']);
+  assert.deepEqual(st.activity.cells.map(([i, , state, kind]) => [i, state, kind]), [[0, 3, 'edit']]); // no result, agent finished
+  assert.equal(st.activity.step, 120_000);
+  assert.deepEqual(Object.keys(st.activity.buckets), ['S1']);
+  assert.doesNotMatch(JSON.stringify(st.activity), /a\.ts/);
+});
+
+test('the page has the ops section above the shell, without the parts it replaces', () => {
+  const read = (f) => fs.readFileSync(path.join(MONITOR, f), 'utf8');
+  const page = read('agent-monitor-page.html');
+  assert.match(page, /<section class="ops" id="ops"><\/section>\s*<div class="shell">/);
+  for (const id of ['nav', 'tiles', 'done', 'agents']) assert.doesNotMatch(page, new RegExp(`id="${id}"`), id);
+  const at = (f) => page.indexOf(`src="/${f}"`);
+  assert.ok(at('monitor-ops-grid.js') > 0 && at('monitor-ops-grid.js') < at('monitor-ops.js'));
+  assert.ok(at('monitor-board-motion.js') > 0 && at('monitor-board-motion.js') < at('monitor-simple-view.js'));
+  assert.match(page, /href="\/monitor-ops\.css"/);
+  assert.match(read('monitor.js'), /renderShell\([^]*renderOps\(last, scoped, t0, hours\)/);
+});
+
+test('shared styles take every colour from the variables and have no gradients or glows', () => {
+  for (const f of ['monitor.css', 'monitor-layout.css', 'monitor-org-chart.css', 'monitor-run-report.css']) {
+    const css = fs.readFileSync(path.join(MONITOR, f), 'utf8').replace(/:root\s*\{[^}]*\}/, '');
+    assert.deepEqual(css.match(/#[0-9a-f]{3,8}\b|gradient\(|drop-shadow|rgba?\(/gi) || [], [], f);
+  }
+});
+
+test('the page scripts draw the Details view from a real state without errors', async () => {
+  const base = await start();
+  const st = await json(`${base}/api/state`);
+  const page = await (await fetch(base)).text();
+  const made = new Map();
+  const el = () => ({ addEventListener() {}, setAttribute() {}, scrollIntoView() {}, querySelector: () => null, querySelectorAll: () => [],
+    classList: { toggle() {}, contains: () => false }, dataset: {}, style: {}, innerHTML: '', textContent: '', value: '6' });
+  const byId = (id) => made.get(id) || made.set(id, el()).get(id);
+  const ctx = vm.createContext({ location: { search: '?view=full' }, URLSearchParams, localStorage: { getItem: () => null, setItem() {} },
+    document: { getElementById: byId, body: el(), documentElement: {}, querySelectorAll: () => [], querySelector: () => null, addEventListener() {} },
+    window: { addEventListener() {} }, addEventListener() {}, setTimeout, clearTimeout, state: st });
+  const src = [...page.matchAll(/<script src="\/([^"]+)"/g)].map((m) => fs.readFileSync(path.join(MONITOR, m[1]), 'utf8')).join('\n');
+  vm.runInContext(src, ctx);
+  vm.runInContext('last = state; render()', ctx);
+  for (const id of ['crews', 'detail', 'feed', 'org']) assert.ok(byId(id).innerHTML.length > 0, id);
 });
