@@ -26,7 +26,7 @@ Không cần thêm tài khoản hay gói npm nào, chỉ cần Claude Code và N
 
 **Gõ `/crew:watch` thì thấy thế này khi agent đang chạy:**
 
-![Demo /crew:watch: kế hoạch hiện thành bảng thẻ, thẻ bay từ Chưa làm sang Đang làm rồi Đã xong khi agent làm việc, sau đó trang Chi tiết hiện mỗi thao tác một ô vuông (dữ liệu mẫu)](docs/dashboard-vi.gif)
+![Demo /crew:watch: kế hoạch hiện thành bảng thẻ, thẻ bay qua Backlog, Sẵn sàng, Đang làm, Đang test, Đang review rồi Đã xong khi agent làm việc, sau đó trang Chi tiết hiện mỗi thao tác một ô vuông (dữ liệu mẫu)](docs/dashboard-vi.gif)
 
 <sub>Trang thật, chạy một việc mẫu ngắn. Có tiếng Việt và tiếng Anh.</sub>
 
@@ -199,10 +199,20 @@ Ví dụ: `/crew:go làm trang thanh toán theo docs/payment-plan.md, có test`
 
 Có việc bị kẹt thì cột **Cần bạn xem** hiện ra đầu tiên trên bảng, lý do ghi ngay trên thẻ:
 
-![Chế độ đơn giản: bảng có các cột Cần bạn xem, Chưa làm, Đang làm, Đã xong, mỗi việc một thẻ (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
+![Chế độ đơn giản: bảng có các cột Cần bạn xem, Backlog, Sẵn sàng, Đang làm, Đang test, Đang review, Đã xong, mỗi việc một thẻ (dữ liệu mẫu)](docs/dashboard-simple-vi.png)
 
 **Hai chế độ** (chuyển ở đầu trang, trình duyệt nhớ lựa chọn; hoặc dùng `?view=simple` / `?view=full`)
-- **Đơn giản** (mặc định): một bảng. Một câu và thanh tiến độ cho biết công việc đang tới đâu, bên dưới mỗi việc một thẻ trong cột **Chưa làm**, **Đang làm** hoặc **Đã xong**, thêm cột **Cần bạn xem** chỉ khi có việc bị kẹt. Thẻ đã xong ghi *đã kiểm tra* hoặc *chưa kiểm tra*. Bấm vào thẻ để xem các bước và *Xem agent đã làm gì* (nhật ký).
+- **Đơn giản** (mặc định): một bảng. Một câu và thanh tiến độ cho biết công việc đang tới đâu, bên dưới mỗi việc một thẻ, thêm cột **Cần bạn xem** chỉ khi có việc bị kẹt. Bấm vào thẻ để xem các bước, *Xem agent đã làm gì* (nhật ký) và *Xem phần review*.
+  - Các cột đi theo quy trình, thẻ chỉ chuyển cột khi có bằng chứng:
+
+    | Cột | Thẻ nằm ở đây khi |
+    |---|---|
+    | **Backlog** | còn chờ việc khác |
+    | **Sẵn sàng** | không vướng gì, làm được ngay |
+    | **Đang làm** | đang có agent làm |
+    | **Đang test** | agent báo xong; `crew-verify` đang chờ chạy, đang chạy hoặc bị lỗi (thẻ ghi rõ lệnh lỗi) |
+    | **Đang review** | test đã đạt; `crew-check` đang soát, hoặc chờ chốt. Bài viết và hình ảnh được chấm ở đây thay cho test |
+    | **Đã xong** | đã đóng: *đã kiểm tra* nếu có bằng chứng, *chưa kiểm tra* nếu không |
   - Hai tab: **Kế hoạch này** hoặc **Mọi kế hoạch**. Ở tab mọi kế hoạch, mỗi cột hiện 8 thẻ cho tới khi bạn bấm xem thêm.
   - Thẻ bay sang cột mới khi trạng thái đổi. Máy bật chế độ giảm chuyển động thì trang không chạy hiệu ứng này.
 - **Chi tiết**: số liệu trực tiếp, từng thao tác và từng agent, dành cho ai cần xem token, dòng thời gian và nhiều phiên cùng lúc.

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { preflightOf } from '../monitor/agent-monitor-runs.mjs';
+import { runningFile } from '../monitor/unit-stage.mjs';
 import { readRunSheet } from '../monitor/run-sheet.mjs';
 import { planRoot, resolvePlan } from '../monitor/run-sheet-files.mjs';
 import { detect } from './crew-detect.mjs';
@@ -64,6 +65,14 @@ function run(cmd, cwd, log) {
     child.on('error', () => done(127));
     child.on('exit', (code, signal) => done(slow ? 124 : code ?? 128 + os.constants.signals[signal]));
   });
+}
+
+/** Tells the board that this unit is being tested while `work` runs. The board is a view: a marker that cannot be written stops nothing. */
+async function whileMarked(file, work) {
+  const clear = () => { try { fs.rmSync(file, { force: true }); } catch { /* the board ignores a dead process's marker */ } };
+  try { fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: new Date().toISOString() })); } catch { /* read-only folder */ }
+  process.once('exit', clear); // also on SIGINT and SIGTERM
+  try { return await work(); } finally { clear(); }
 }
 
 const short = (text) => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
@@ -133,7 +142,7 @@ async function main(argv) {
     if (scoreRounds(unitRecords(sheet.dir, n)) >= MAX_ROUNDS) throw new Error(`U${n} failed ${MAX_ROUNDS} rounds of scoring: ask the user`);
     Object.assign(record, { kind: 'score', scores, ok: Object.values(scores).every((v) => v >= PASS_SCORE) });
   } else {
-    results = await runChecks(sheet, unit, cwd);
+    results = await whileMarked(runningFile(sheet.dir, n), () => runChecks(sheet, unit, cwd));
     record.checks = results.map(({ cmd, exit, ms }) => ({ cmd, exit, ms }));
     record.ok = results.every((r) => r.exit === 0);
     // The record keeps the files as they were before the run, so an edit made meanwhile is not blessed.

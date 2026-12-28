@@ -78,7 +78,7 @@ function summarize(file) {
     warnings: wasteWarnings({ peakContext: p.peakContext, toolCalls: p.toolCalls, lastText: p.lastText, acc: p.acc }),
     lastText: p.lastText.slice(0, 4000),
     steps: p.steps.slice(-25).reverse(),
-    progress: p.progress, marks: p.marks, runRef: p.runRef, lastAction: p.actions[p.actions.length - 1] || null,
+    progress: p.progress, marks: p.marks, runRef: p.runRef, reviewRef: p.reviewRef, verdict: p.verdict, lastAction: p.actions[p.actions.length - 1] || null,
   };
 }
 

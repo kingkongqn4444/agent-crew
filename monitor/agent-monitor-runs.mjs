@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readRunSheet, sheetKey } from './run-sheet.mjs';
+import { isTesting, stageOf, verifyRecords } from './unit-stage.mjs';
 
 const MAX_RUNS = 8; // newest plans; keeps /api/state small
 const read = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
@@ -53,21 +54,27 @@ export function buildUnit(unit, attempts = []) {
   };
 }
 
-/** A run sheet joined with the agents whose brief starts `Run: <that plan> U<n>`. */
+/** A run sheet joined with the agents whose brief starts `Run: <that plan> U<n>` (builders) or `Review: ...` (reviewers). */
 export function buildRun(sheet, agents) {
   const plan = real(sheet.planFile);
-  const mine = agents.filter((a) => a.runRef && real(a.runRef.planPath) === plan);
+  const linked = (key) => agents.filter((a) => a[key] && real(a[key].planPath) === plan);
+  const mine = linked('runRef'), reviewers = linked('reviewRef');
+  const records = verifyRecords(sheet.dir), open = new Set(sheet.units.filter((u) => u.status !== 'completed').map((u) => u.n));
   const { units: checked, ...preflight } = preflightOf(sheet);
-  const units = sheet.units.map((u) => ({
-    ...buildUnit(u, mine.filter((a) => a.runRef.unit === `U${u.n}`)),
-    estimate: checked.find((x) => x.n === u.n)?.estimate || null,
-  }));
+  const units = sheet.units.map((u) => {
+    const unit = buildUnit(u, mine.filter((a) => a.runRef.unit === `U${u.n}`));
+    const stage = stageOf({
+      unit, sheetUnit: u, agent: mine.find((a) => a.id === unit.agentId), open, testing: isTesting(sheet.dir, u.n),
+      records: Array.isArray(records[u.n]) ? records[u.n] : [], reviews: reviewers.filter((a) => a.reviewRef.unit === `U${u.n}`),
+    });
+    return { ...unit, stage, estimate: checked.find((x) => x.n === u.n)?.estimate || null };
+  });
   const steps = units.flatMap((u) => u.steps);
   const title = read(plan).match(/^---\r?\n[\s\S]*?^title:[ \t]*["']?(.*?)["']?\s*$/m)?.[1];
   return {
     id: runIdOf(plan), name: path.basename(sheet.dir), title: title || path.basename(sheet.dir),
     project: path.basename(path.resolve(sheet.dir, '../..')), planFile: sheet.planFile, preflight, units,
-    live: mine.some((a) => a.status === 'running'),
+    live: [...mine, ...reviewers].some((a) => a.status === 'running'),
     counts: {
       steps: steps.length, said: steps.filter((s) => s.state === 'done' || s.state === 'verified').length,
       units: units.length, verified: units.filter((u) => u.state === 'verified').length,
@@ -91,10 +98,10 @@ export function findRuns({ roots, agents, planArg }) {
     try { dirs = fs.readdirSync(path.join(root, 'plans')); } catch {}
     for (const d of dirs) add(path.join(root, 'plans', d, 'plan.md'));
   }
-  for (const a of agents) if (a.runRef && namedPlan(a.runRef.planPath)) add(a.runRef.planPath);
+  for (const ref of agents.flatMap((a) => a.runRef || a.reviewRef || [])) if (namedPlan(ref.planPath)) add(ref.planPath);
   if (planArg) add(planArg);
   const given = planArg && real(planArg);
-  const active = new Set(agents.filter((a) => a.runRef && (a.status === 'running' || a.status === 'quiet')).map((a) => real(a.runRef.planPath)));
+  const active = new Set(agents.filter((a) => (a.runRef || a.reviewRef) && (a.status === 'running' || a.status === 'quiet')).map((a) => real((a.runRef || a.reviewRef).planPath)));
   const newest = [...files].sort((a, b) => (b[0] === given) - (a[0] === given) || active.has(b[0]) - active.has(a[0]) || b[1] - a[1]).slice(0, MAX_RUNS * 2);
   const runs = [];
   for (const [file] of newest) {

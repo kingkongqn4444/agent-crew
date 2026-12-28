@@ -29,7 +29,7 @@ function deny(reason) {
 
 try {
   const prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt;
-  // Same first-line pattern as runRefOf() in monitor/transcript-parse.mjs.
+  // Same first-line pattern as refOf() in monitor/transcript-parse.mjs.
   const first = String(prompt ?? '').trimStart().split('\n')[0];
   const ref = first.match(/^Run:\s+(\/.*plan\.md)\s+(U\d+)\b/);
   if (ref) {

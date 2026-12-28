@@ -1,6 +1,6 @@
 {
   "name": "crew",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Background agents that prove their work: plain-words requests become small tasks on the cheapest model that fits, a task counts as verified only after its checks pass, a live local dashboard shows every step, and each project's lessons go into the next briefs.",
   "author": {
     "name": "kingkongqn4444"

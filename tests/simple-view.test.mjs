@@ -18,7 +18,10 @@ function load(search = '', saved = null, extra = {}) {
   vm.runInContext(['monitor-i18n.js', 'monitor-run-report.js', 'monitor-board-motion.js', 'monitor-simple-view.js'].map(read).join('\n'), ctx);
   return (expr) => vm.runInContext(expr, ctx);
 }
-const unit = (state, steps = ['todo']) => ({ n: 1, name: state, state, steps: steps.map((s) => ({ state: s, text: 'x <b>' })), depends: [], attempts: [] });
+// The stage normally comes from the server (unit-stage.mjs); these are the plain cases.
+const COL = { verified: 'done', unproven: 'done', running: 'doing', quiet: 'doing', started: 'doing', waiting: 'ready', finished: 'test' };
+const stage = (col, state = null, more = {}) => ({ col, state, why: '', waits: [], reviewId: null, ...more });
+const unit = (state, steps = ['todo'], at = stage(COL[state] || 'need', state === 'finished' ? 'waiting' : null)) => ({ n: 1, name: state, state, stage: at, steps: steps.map((s) => ({ state: s, text: 'x <b>' })), depends: [], attempts: [] });
 const say = (units, preflight = { state: 'ok', errors: [] }) => load()(`(() => { const r = ${JSON.stringify({ id: 'r', units, preflight })}; return headline(r, r.units.map(groupOf)); })()`)[0];
 
 test('simple is the default; ?view= beats the saved choice; unknown values are ignored', () => {
@@ -29,11 +32,8 @@ test('simple is the default; ?view= beats the saved choice; unknown values are i
 });
 
 test('only a recorded gate counts as checked', () => {
-  const run = load();
-  const group = (u) => run(`groupOf(${JSON.stringify(u)})`);
-  assert.deepEqual(['verified', 'unproven', 'finished', 'running', 'quiet', 'started', 'waiting', 'blocked', 'stopped'].map((s) => group(unit(s))),
-    ['ok', 'said', 'said', 'doing', 'doing', 'doing', 'todo', 'need', 'need']);
-  assert.equal(group(unit('finished', ['done', 'failed'])), 'need');
+  const group = (u) => load()(`groupOf(${JSON.stringify(u)})`);
+  assert.deepEqual(['verified', 'unproven', 'finished', 'running', 'waiting', 'blocked'].map((s) => group(unit(s))), ['ok', 'said', 'test', 'doing', 'ready', 'need']);
 });
 
 test('headline: problems first, then work, and never "all done" without proof', () => {
@@ -42,7 +42,15 @@ test('headline: problems first, then work, and never "all done" without proof', 
   assert.equal(say([unit('verified'), unit('verified')]), 'ok');
   assert.equal(say([unit('verified'), unit('unproven')]), 'said');
   assert.equal(say([unit('waiting'), unit('verified')]), 'todo');
+  assert.equal(say([unit('finished'), unit('verified')]), 'check');
+  assert.equal(say([unit('finished'), unit('running')]), 'doing');
   assert.equal(say([unit('waiting')], { state: 'fail', errors: ['x'] }), 'need');
+});
+
+test('headline: a failed check nobody works on is not "testing"', () => {
+  const tone = (groups, failed) => load()(`headline({ preflight: { state: 'ok', errors: [] } }, ${JSON.stringify(groups)}, ${failed})`)[0];
+  assert.equal(tone(['test', 'ok'], 1), 'need');
+  assert.equal(tone(['test', 'doing'], 1), 'doing');
 });
 
 test('plan text is escaped', () => {
@@ -53,11 +61,26 @@ test('plan text is escaped', () => {
 const run = load();
 const card = (u, agent = null, all = false) => run(`simpleUnit({ id: 'r', project: 'shop', units: [] }, ${JSON.stringify(u)}, ${JSON.stringify(agent)}, ${all})`);
 
-test('columns: said and checked share Done; "Needs you" is there only with cards, and first', () => {
-  const cols = (units) => run(`boardColumns([{ id: 'r', units: ${JSON.stringify(units)} }]).map((c) => [c.col, c.cards.map((x) => x.u.state)])`);
-  assert.deepEqual(JSON.parse(JSON.stringify(cols([unit('waiting'), unit('running'), unit('unproven'), unit('verified')]))),
-    [['todo', ['waiting']], ['doing', ['running']], ['done', ['unproven', 'verified']]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(cols([unit('waiting'), unit('blocked')]).map((c) => c[0]))), ['need', 'todo', 'doing', 'done']);
+test('columns: all six always show, in the order of the work; "Needs you" is there only with cards, and first', () => {
+  const cols = (units) => JSON.parse(run(`JSON.stringify(boardColumns([{ id: 'r', units: ${JSON.stringify(units)} }]).map((c) => [c.col, c.cards.map((x) => x.u.state)]))`));
+  assert.deepEqual(cols([unit('waiting'), unit('running'), unit('finished'), unit('unproven'), unit('verified')]),
+    [['backlog', []], ['ready', ['waiting']], ['doing', ['running']], ['test', ['finished']], ['review', []], ['done', ['unproven', 'verified']]]);
+  assert.deepEqual(cols([unit('blocked')]).map((c) => c[0]), ['need', 'backlog', 'ready', 'doing', 'test', 'review', 'done']);
+});
+
+test('a card in backlog, testing and review says what it waits for or why it failed', () => {
+  const at = (...a) => card(unit('finished', ['done'], stage(...a)));
+  assert.match(card(unit('waiting', ['todo'], stage('backlog', null, { waits: [2, 4] }))), />waits for U2, U4</);
+  assert.match(at('test', 'running'), /is-busy[^>]*data-col="test"[^]*>testing now</);
+  assert.match(at('test', 'failed', { why: 'npm test: exit 1' }), /is-bad[^]*bc-why">npm test: exit 1<[^]*>tests failed</);
+  assert.match(at('review', 'waiting'), />waiting for review</);
+  assert.match(at('review', 'failed'), />review failed</);
+  const open = load()(`unitOpen.set('r/1', true); simpleUnit({ id: 'r', units: [] }, ${JSON.stringify(unit('finished', ['done'], stage('review', 'passed', { reviewId: 'rev1' })))}, null)`);
+  assert.match(open, /data-open="rev1"/);
+});
+
+test('the double tick of a checked step stays on one line', () => {
+  assert.match(read('monitor-simple-view.css'), /\.bc-steps li span \{[^}]*white-space:nowrap/);
 });
 
 test('a card: id, role, step count, closed, and what happens now', () => {
@@ -77,12 +100,12 @@ test('a card: id, role, step count, closed, and what happens now', () => {
   assert.match(card(u, { status: 'running' }), />Thinking</);
 });
 
-test('a card: said is "not checked", only a gate is "checked", a problem shows its reason while closed', () => {
+test('a card: closed without proof is "not checked", only a gate is "checked", a problem shows its reason while closed', () => {
   assert.match(card(unit('verified')), />checked</);
   assert.match(card(unit('unproven')), />not checked</);
   assert.match(card({ ...unit('blocked'), blocked: 'port taken' }), /bc-why">port taken</);
   assert.match(card(unit('stopped')), /bc-why">The agent stopped/);
-  assert.match(card(unit('finished', ['failed'])), /bc-why">x &lt;b></);
+  assert.match(card(unit('finished', ['failed'], stage('need'))), /bc-why">x &lt;b></);
 });
 
 test('an opened card shows the full line, its steps and the log button', () => {

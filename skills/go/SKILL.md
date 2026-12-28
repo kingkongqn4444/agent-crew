@@ -62,7 +62,7 @@ The human must see the plan before any agent runs, and each step ticked as it fi
 3. Run `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-preflight.mjs <plan.md>`. Fix errors. Show the human the unit table, its estimate and http://localhost:4790. Clean result: launch. Warnings left: ask first.
 4. Launch wave by wave (run preflight again before each later wave, so it gets the newest lessons); set the wave `in-progress` in one edit. Description `[U<n>] <name>`. Prompt line 1 `Run: <absolute plan.md path> U<n>`, line 2 the absolute phase-file path to read, then only what is not in that file (worktree path, what others are doing).
 5. After the verify gate: `node ${CLAUDE_PLUGIN_ROOT}/scripts/crew-close.mjs <plan.md> <n> --steps all`, one unit at a time. It needs a fresh pass from `crew-verify`; otherwise `--blocked "<why>"`, or `--unproven "<why>"`, which the page does not show as "verified".
-6. Agents that only check a unit for its gate get no `Run:` line, or they would replace the builder's ticks. Retry or handoff: same `U<n>`, new agent; its prompt lists the steps already finished.
+6. A `crew-check` agent that reviews a unit gets `Review: <absolute plan.md path> U<n>` as prompt line 1, never a `Run:` line (it would replace the builder's ticks). The board then shows the unit in Review, with its verdict. Retry or handoff: same `U<n>`, new agent; its prompt lists the steps already finished.
 
 ## 6. Orchestrator habits
 - Resume a turn-limited agent while its context is small; otherwise spawn fresh from its handoff.
@@ -72,4 +72,4 @@ The human must see the plan before any agent runs, and each step ticked as it fi
 - To stop everything: stop every agent and background shell, then check for leftover processes.
 
 ## 7. Watch
-`/crew:watch` starts a local dashboard at http://localhost:4790: per-agent status, model, steps, tokens re-read (the real cost) and written, a context-fill bar, last steps, a timeline, **waste warnings** (agents past 100K context without a handoff, over 60 steps, oversized tool results or full-size images), and the **run report**: every unit and step before launch, ticked live from the agents' `[n/total]` tags, "verified" only after `crew-close`. Fix the habit behind each warning in the next brief.
+`/crew:watch` starts a local dashboard at http://localhost:4790: per-agent status, model, steps, tokens re-read (the real cost) and written, a context-fill bar, last steps, a timeline, **waste warnings** (agents past 100K context without a handoff, over 60 steps, oversized tool results or full-size images), and the **run report**: every unit and step before launch, ticked live from the agents' `[n/total]` tags, "verified" only after `crew-close`. The Simple board moves each unit through Backlog, Ready, In progress, Testing (`crew-verify`), Review (`crew-check`) and Done (`crew-close`). Fix the habit behind each warning in the next brief.

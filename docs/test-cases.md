@@ -253,9 +253,9 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | M2 | Checked | Only a recorded gate counts |
 | M3 | Headline | Problems first, then work, and never "all done" without proof |
 | M4 | Plan text | Escaped |
-| M5 | Columns | Said and checked share Done; "Needs you" is there only with cards, and first |
+| M5 | Columns | All six always show, in the order of the work; "Needs you" is there only with cards, and first |
 | M6 | A card | Id, role, step count, closed, and what happens now |
-| M7 | Card state | Said is "not checked", only a gate is "checked"; a problem shows its reason while closed |
+| M7 | Card state | Closed without proof is "not checked", only a gate is "checked"; a problem shows its reason while closed |
 | M8 | Opened card | Full line, its steps and the log button |
 | M9 | Motion | Same column slides, a new column flies; unchanged and new cards stay put |
 | M10 | Motion timing | A flight is about 700 ms with a lift and a 2 degree tilt; a slide is 250 ms |
@@ -263,7 +263,25 @@ Runs `monitor-i18n.js` in a VM with a small fake browser.
 | M12 | Styles | Only the shared colour variables |
 | M13 | All plans | A long column shows its first 8 cards until asked for more; one plan is never cut |
 | M14 | Plan without steps; all plans | No "0/0"; an id also names its plan |
-| M15 | Redraw in the middle of a flight | The card keeps flying to its column |
+| M15 | Opened card, checked step | The double tick stays on one line |
+| M16 | Redraw in the middle of a flight | The card keeps flying to its column |
+| M18 | Headline, failed check | Not called "testing" when nobody works on it |
+| M17 | Card in backlog, testing, review | Says what it waits for or why it failed; an opened card links the review |
+
+## Board stages — `tests/unit-stage.test.mjs`
+| # | Case and expected result |
+|---|---|
+| G1 | Backlog until every dependency is completed, then ready |
+| G2 | A live builder is in progress; blocked, stopped or a failed step needs you |
+| G3 | A finished builder waits in testing; a failed check stays there and says why; a pass moves on to review |
+| G4 | A result older than the builder's last word proves nothing about the new work |
+| G5 | Review: running, passed or failed from the newest reviewer; it never replaces a missing test |
+| G6 | Work judged by scores goes to review, not testing |
+| G7 | A damaged verify.json does not break the board |
+| G8 | Testing now: only while the marker's process lives |
+| G9 | crew-verify leaves the marker only while its checks run, also when it is stopped |
+| G10 | A `Review:` line links a reviewer and its verdict, without making it a builder |
+| G11 | A plan known only from its reviewer is still found |
 
 ## Live ops page — `tests/ops-page.test.mjs`
 | # | Case and expected result |

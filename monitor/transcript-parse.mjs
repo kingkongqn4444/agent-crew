@@ -5,10 +5,18 @@ import { marksIn, progressTracker, stripTag, tagOf } from './transcript-progress
 
 const HANDBACK = 'SubagentHandback';
 
-/** `Run: <abs path>/plan.md U<n>` on the brief's first line links an agent to a unit of a run. */
-function runRefOf(brief) {
-  const m = brief.trimStart().split('\n')[0].match(/^Run:\s+(\/.*plan\.md)\s+(U\d+)\b/);
-  return m ? { planPath: m[1], unit: m[2] } : null;
+/** `Run: <abs path>/plan.md U<n>` on the brief's first line links an agent to a unit of a run; `Review: ...` links its reviewer. */
+function refOf(brief, word) {
+  const m = brief.trimStart().split('\n')[0].match(/^(Run|Review):\s+(\/.*plan\.md)\s+(U\d+)\b/);
+  return m?.[1] === word ? { planPath: m[2], unit: m[3] } : null;
+}
+
+/** A reviewer's verdict lines (`Spec: PASS`, `Quality: FAIL`, `Score: a=4, b=3`): 'pass', 'fail', or null when it gave none. */
+export function verdictOf(report) {
+  const passes = [...(report || '').matchAll(/^[\s>*_-]*(?:Spec|Quality)[*_]*:[\s*_]*(PASS|FAIL)\b/gmi)].map((m) => m[1].toUpperCase() === 'PASS');
+  const scores = (report || '').match(/^[\s>*_-]*Score[*_]*:(.*)$/mi)?.[1].match(/=\s*[1-5]\b/g) || [];
+  const all = [...passes, ...scores.map((s) => Number(s.replace(/\D/g, '')) >= 4)];
+  return all.length ? (all.every(Boolean) ? 'pass' : 'fail') : null;
 }
 
 const tokensIn = (u) => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
@@ -98,10 +106,11 @@ export function parseTranscript(rows, meta = {}) {
   }
 
   const finished = ended || Boolean(meta.finished && !reopened && !pending);
+  const report = handedBack || (ended ? lastText : '') || null, reviewRef = refOf(brief, 'Review');
   return {
     startedAt, lastAt, model, outTokens, readTokens, context, peakContext, toolCalls: steps.length, steps, spawned,
-    lastText, acc, marks: [...latest.values()], progress: progress.result(finished), actions, pendingTool: pending, brief, runRef: runRefOf(brief),
-    report: handedBack || (ended ? lastText : '') || null,
+    lastText, acc, marks: [...latest.values()], progress: progress.result(finished), actions, pendingTool: pending, brief, runRef: refOf(brief, 'Run'),
+    reviewRef, verdict: reviewRef ? verdictOf(report) : null, report,
     finished,
   };
 }

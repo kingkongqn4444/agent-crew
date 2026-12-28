@@ -26,7 +26,7 @@ No extra account and no npm packages: you need Claude Code and Node.js 18+. The 
 
 **What `/crew:watch` looks like while a job runs:**
 
-![Demo of /crew:watch: the plan appears as a board, cards fly from To do to In progress to Done as agents work, then the Details page shows every action as a square (sample data)](docs/dashboard.gif)
+![Demo of /crew:watch: the plan appears as a board, cards fly through Backlog, Ready, In progress, Testing, Review and Done as agents work, then the Details page shows every action as a square (sample data)](docs/dashboard.gif)
 
 <sub>The real page, playing a short sample job. English and Vietnamese.</sub>
 
@@ -212,10 +212,20 @@ Open the dashboard:
 
 When something is stuck, a **Needs you** column appears first on the board, with the reason on the card:
 
-![Simple view: a board with Needs you, To do, In progress and Done columns, one card per task (sample data)](docs/dashboard-simple.png)
+![Simple view: a board with Needs you, Backlog, Ready, In progress, Testing, Review and Done columns, one card per task (sample data)](docs/dashboard-simple.png)
 
 **Two views** (switch in the header, remembered in the browser; `?view=simple` or `?view=full` also works)
-- **Simple** (default): a board. A sentence and a progress bar say where the job stands, then one card per task in **To do**, **In progress** or **Done**, plus **Needs you** only when something is stuck. A finished card says *checked* or *not checked*. Click a card for its steps and *See what the agent did* (the log).
+- **Simple** (default): a board. A sentence and a progress bar say where the job stands, then one card per task, plus a **Needs you** column only when something is stuck. Click a card for its steps, *See what the agent did* (the log) and *See the review*.
+  - The columns follow the work, and a card moves only on evidence:
+
+    | Column | A card is here when |
+    |---|---|
+    | **Backlog** | it waits for another task |
+    | **Ready** | nothing is in its way |
+    | **In progress** | an agent works on it |
+    | **Testing** | the agent says it is done; `crew-verify` is due, running or failed (the card names the failed command) |
+    | **Review** | the checks passed; `crew-check` reviews it, or it waits to be closed. Copy and art are judged here instead of tested |
+    | **Done** | it is closed: *checked* with recorded proof, *not checked* without |
   - Tabs: **This plan** or **All plans**. With all plans, a column shows 8 cards until you press *show more*.
   - A card flies to its new column when its state changes. Motion is off when your system asks to reduce motion.
 - **Details**: live numbers, every action and every agent, for tokens, timelines and several sessions at once.
