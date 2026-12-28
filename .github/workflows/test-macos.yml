@@ -1,0 +1,14 @@
+# Started by hand only (gh workflow run test-macos.yml): GitHub often has no macOS runner free,
+# and a job without a runner fails after 15 minutes although no test ran.
+name: test-macos
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test

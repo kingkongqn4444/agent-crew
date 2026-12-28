@@ -8,14 +8,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15-intel]
         node: [18, 20, 22]
-        exclude:
-          - os: macos-15-intel
-            node: 18
-          - os: macos-15-intel
-            node: 20
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
